@@ -73,6 +73,10 @@ Jika mikrofon atau kabel virtual terputus, tombol **Mikrofon** menampilkan **TUN
 
 Jika hanya headphone yang terputus, suara Anda tetap masuk ke program lain. Saat headphone kembali, suara terputus sejenak karena audio dimulai ulang. Klip yang sedang diputar ditunggu sampai selesai.
 
+### Klip di memori
+
+Klip di profil aktif dimuat ke memori di latar belakang, maksimal 64 MB, sehingga disk yang lambat tidak memutus suaranya. Klip yang belum dimuat, lebih dari 60 detik, atau tidak muat tetap diputar langsung dari berkas. Berkas yang hanya tersedia di layanan awan tidak diunduh otomatis. Jika berkas berubah, VoiceRust memuatnya lagi.
+
 ## Dipakai sebagai mikrofon di program lain
 
 Program lain mendengar VoiceRust lewat VB-CABLE, kabel audio virtual dari VB-Audio. VB-CABLE adalah donationware, semua partisipasi disambut di [www.vb-cable.com](https://www.vb-cable.com).

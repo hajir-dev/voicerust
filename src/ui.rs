@@ -210,6 +210,7 @@ struct App {
     outputs: Vec<String>,
     /// Outputs a person can listen to, without virtual cables.
     ears: Vec<String>,
+    clips: crate::clips::Clips,
     active: Option<usize>,
     last_clip: Option<usize>,
     font: HFONT,
@@ -572,7 +573,8 @@ impl App {
         if cable && preview && local.is_none() {
             return Err(self.p.language.t("Select a local output first.", "Pilih keluaran lokal dahulu.").into());
         }
-        self.engine()?.play(path, preview, vol, own, local.as_deref())
+        let decoded = self.clips.get(path);
+        self.engine()?.play(path, decoded, preview, vol, own, local.as_deref())
     }
     unsafe fn command(
         &mut self,
@@ -936,6 +938,7 @@ impl App {
         self.update_poll();
         self.poll_pack();
         self.library_poll();
+        self.clips.keep(&self.p.pads);
         let wake = std::mem::take(&mut self.wake);
         // Debug builds can be tested without opening the real microphone.
         #[cfg(debug_assertions)]

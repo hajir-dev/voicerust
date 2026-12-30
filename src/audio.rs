@@ -1,4 +1,5 @@
 use crate::{
+    clips::Clip,
     dsp::Fx,
     flow::Flow,
     recovery::{Beat, Route},
@@ -460,7 +461,8 @@ impl Audio {
         Ok(())
     }
     /// A preview stays on the monitor when there is one, so callers do not hear it.
-    pub fn play(&mut self, path: &Path, preview: bool, vol: f32, monitor: usize, local: Option<&str>) -> Result<()> {
+    /// Without a decoded clip it plays from the file.
+    pub fn play(&mut self, path: &Path, decoded: Option<Clip>, preview: bool, vol: f32, monitor: usize, local: Option<&str>) -> Result<()> {
         let extra = local.filter(|n| Some(*n) != self.monitor.as_ref().map(|m| m.name.as_str()));
         if let Some(name) = extra {
             if !self.clip_output.as_ref().is_some_and(|o| o.name == name) {
@@ -476,10 +478,12 @@ impl Audio {
             if preview && !side && ears.is_some() {
                 continue;
             }
-            let decoder = Decoder::new(BufReader::new(File::open(path)?))?;
             let sink = Sink::try_new(handle)?;
             sink.pause();
-            sink.append(decoder);
+            match &decoded {
+                Some(clip) => sink.append(clip.clone()),
+                None => sink.append(Decoder::new(BufReader::new(File::open(path)?))?),
+            }
             clip.push((sink, side));
         }
         self.clip = clip;
@@ -642,13 +646,13 @@ mod tests {
         println!("{main} + {other}");
         let mut a = Audio::open(&main, Some(&other)).unwrap();
         assert_eq!(a.note, None);
-        a.play(&file, false, 50., 50, None).unwrap();
+        a.play(&file, None, false, 50., 50, None).unwrap();
         assert_eq!(a.clip.len(), 2);
         std::thread::sleep(std::time::Duration::from_millis(1200));
         for (s, side) in &a.clip {
             assert!(s.empty(), "monitor {side} did not play");
         }
-        a.play(&file, true, 50., 50, None).unwrap();
+        a.play(&file, None, true, 50., 50, None).unwrap();
         assert!(
             a.clip.len() == 1 && a.clip[0].1,
             "preview leaked to the main output"

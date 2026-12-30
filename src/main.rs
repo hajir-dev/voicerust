@@ -5,6 +5,7 @@ mod art;
 mod audio;
 mod clean;
 mod clip_build;
+mod clips;
 mod devices;
 mod dsp;
 mod flow;
