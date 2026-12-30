@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#991F43"/><stop offset="1" stop-color="#520B24"/></linearGradient>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="0" y1="48" x2="0" y2="212"><stop stop-color="#fff1f4"/><stop offset=".45" stop-color="#ffc2d2"/><stop offset="1" stop-color="#f57494"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#tile)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#ffffff" stroke-opacity=".10" stroke-width="3"/>
+  <!-- Tops move like a sound wave, bottoms descend to the middle and draw a V. -->
+  <g stroke="url(#wave)" stroke-width="22" stroke-linecap="round">
+    <path d="M56 84V112.01"/>
+    <path d="M92 58V152.01"/>
+    <path d="M128 98V198.01"/>
+    <path d="M164 58V152.01"/>
+    <path d="M200 84V112.01"/>
+  </g>
+</svg>

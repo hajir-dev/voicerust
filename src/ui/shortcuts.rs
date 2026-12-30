@@ -1,0 +1,334 @@
+use super::*;
+use crate::hotkey::{self, Key};
+// Preserve the original stop binding immediately after the soundboard slots.
+pub(super) const STOP: usize = 24;
+const VOICE: usize = STOP + 1;
+const VOICE_ON: usize = STOP + 2;
+const VOICE_OFF: usize = STOP + 3;
+const PUSH_VOICE: usize = STOP + 4;
+const HEAR: usize = STOP + 5;
+const HEAR_ON: usize = STOP + 6;
+const HEAR_OFF: usize = STOP + 7;
+const BACKGROUND: usize = STOP + 8;
+const MUTE: usize = STOP + 9;
+const PUSH_MUTE: usize = STOP + 10;
+const BLEEP: usize = STOP + 11;
+pub(super) const OWNERS: usize = BLEEP + 1;
+pub(super) const SYSTEM: [(usize, &str); 12] = [
+    (VOICE, "Voice changer On/Off"),
+    (VOICE_ON, "Voice changer On"),
+    (VOICE_OFF, "Voice changer Off"),
+    (PUSH_VOICE, "Push to Voice changer"),
+    (HEAR, "Mic Monitor On/Off"),
+    (HEAR_ON, "Mic Monitor On"),
+    (HEAR_OFF, "Mic Monitor Off"),
+    (BACKGROUND, "Background effects On/Off"),
+    (MUTE, "Mute voice On/Off"),
+    (PUSH_MUTE, "Push to Mute"),
+    (BLEEP, "Push to Bleep out"),
+    (STOP, "Stop all sounds"),
+];
+#[derive(Default, PartialEq)]
+pub(super) struct Holds {
+    pub voice: bool,
+    pub mute: bool,
+    pub bleep: bool,
+}
+pub(super) const ID_NAMES: [&str; 12] = [
+    "Alihkan pengubah suara",
+    "Aktifkan pengubah suara",
+    "Matikan pengubah suara",
+    "Tahan untuk mengubah suara",
+    "Alihkan monitor mic",
+    "Aktifkan monitor mic",
+    "Matikan monitor mic",
+    "Alihkan efek latar",
+    "Alihkan mode bisu",
+    "Tahan untuk membisukan",
+    "Tahan untuk menyensor",
+    "Hentikan semua klip",
+];
+// Preserve the legacy system key positions 24..36 in settings.json.
+pub(super) fn pad_owner(slot: usize) -> usize {
+    if slot < STOP {
+        slot
+    } else {
+        slot + SYSTEM.len()
+    }
+}
+fn owner_slot(owner: usize) -> Option<usize> {
+    match owner {
+        0..STOP => Some(owner),
+        OWNERS.. => Some(owner - SYSTEM.len()),
+        _ => None,
+    }
+}
+fn owner_name(lang: Language, i: usize) -> String {
+    SYSTEM.iter().find(|(owner, _)| *owner == i).map_or_else(
+        || format!("Slot {}", owner_slot(i).unwrap() + 1),
+        |(_, name)| {
+            lang.t(
+                name,
+                ID_NAMES[SYSTEM.iter().position(|v| v.0 == i).unwrap()],
+            )
+            .to_string()
+        },
+    )
+}
+impl App {
+    // RegisterHotKey only reports presses. Poll just the active chords until release.
+    pub(super) unsafe fn release_keys(&mut self) {
+        let down = |vk| GetAsyncKeyState(vk as i32) < 0;
+        let held = |i: usize| {
+            self.p.keys[i].is_some_and(|k| {
+                down(k.vk)
+                    && [
+                        (MOD_CONTROL, VK_CONTROL),
+                        (MOD_ALT, VK_MENU),
+                        (MOD_SHIFT, VK_SHIFT),
+                    ]
+                    .iter()
+                    .all(|&(bit, vk)| k.mods & bit == 0 || down(vk as u32))
+            })
+        };
+        let old = std::mem::take(&mut self.holds);
+        self.holds.voice = old.voice && held(PUSH_VOICE);
+        self.holds.mute = old.mute && held(PUSH_MUTE);
+        self.holds.bleep = old.bleep && held(BLEEP);
+        if self.holds == Holds::default() {
+            KillTimer(self.hw, 2);
+        }
+        if self.holds != old {
+            self.sync();
+        }
+    }
+    /// Empty slots release their key so other programs can use it.
+    pub(super) unsafe fn shortcuts_apply(&mut self) {
+        if self.holds != Holds::default() {
+            self.holds = Holds::default();
+            KillTimer(self.hw, 2);
+            self.sync();
+        }
+        self.taken.clear();
+        for i in 0..self.registered_keys {
+            UnregisterHotKey(self.hw, i as i32 + 1);
+        }
+        self.registered_keys = self.p.keys.len();
+        for i in 0..self.p.keys.len() {
+            let used =
+                owner_slot(i).is_none_or(|slot| self.p.pads.get(slot).is_some_and(Option::is_some));
+            let Some(k) = self.p.keys[i].filter(|_| used) else {
+                continue;
+            };
+            if self.p.shortcuts
+                && self.capture.is_none()
+                && RegisterHotKey(self.hw, i as i32 + 1, k.mods | MOD_NOREPEAT, k.vk) == 0
+            {
+                self.taken.push(i);
+            }
+        }
+    }
+    pub(super) unsafe fn shortcuts_init(&mut self) {
+        self.shortcuts_apply();
+        if !self.taken.is_empty() {
+            let n = self.taken.len();
+            self.label(
+                100,
+                &localized!(
+                    self.p.language,
+                    "Shortcuts in use by another app: {n}",
+                    "{n} tombol pintas sedang dipakai aplikasi lain"
+                ),
+            );
+        }
+    }
+    pub(super) unsafe fn shortcut_cancel(&mut self) {
+        if self.capture.take().is_some() {
+            self.shortcuts_apply();
+            self.label(
+                100,
+                self.p.language.t(
+                    "Shortcut assignment canceled",
+                    "Pengaturan tombol pintas dibatalkan",
+                ),
+            );
+        }
+    }
+    pub(super) unsafe fn shortcut_command(
+        &mut self,
+        id: i32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if id == 331 {
+            self.p.shortcuts ^= true;
+            self.shortcuts_apply();
+            self.save()?;
+            self.label(
+                100,
+                if self.p.shortcuts {
+                    self.p
+                        .language
+                        .t("Global shortcuts enabled", "Tombol pintas global aktif")
+                } else {
+                    self.p
+                        .language
+                        .t("Global shortcuts disabled", "Tombol pintas global nonaktif")
+                },
+            );
+            return Ok(());
+        }
+        let owner = match id {
+            340..=351 => SYSTEM[(id - 340) as usize].0,
+            _ => pad_owner(pad_action(id).unwrap().0),
+        };
+        self.capture = Some(owner);
+        // Release our own keys, otherwise Windows would not deliver them here.
+        self.shortcuts_apply();
+        SetFocus(self.hw);
+        self.label(
+            100,
+            &localized!(
+                self.p.language,
+                "{}   •   Press a key combination. Esc cancels, Delete clears.",
+                "{}   •   Tekan kombinasi tombol. Esc batal, Delete hapus.",
+                owner_name(self.p.language, owner)
+            ),
+        );
+        Ok(())
+    }
+    /// Returns true when the key press belongs to an ongoing capture.
+    pub(super) unsafe fn shortcut_key(&mut self, vk: u32) -> bool {
+        let Some(owner) = self.capture else {
+            return false;
+        };
+        if hotkey::is_modifier(vk) {
+            return true;
+        }
+        let held = |k: u16| GetKeyState(k as i32) < 0;
+        let mut mods = 0;
+        for (k, bit) in [
+            (VK_CONTROL, MOD_CONTROL),
+            (VK_MENU, MOD_ALT),
+            (VK_SHIFT, MOD_SHIFT),
+            (VK_LWIN, MOD_WIN),
+            (VK_RWIN, MOD_WIN),
+        ] {
+            if held(k) {
+                mods |= bit
+            }
+        }
+        if mods == 0 && vk == VK_ESCAPE as u32 {
+            self.shortcut_cancel();
+            return true;
+        }
+        let before = self.p.keys.clone();
+        let msg = if mods == 0 && matches!(vk as u16, VK_DELETE | VK_BACK) {
+            self.p.keys[owner] = None;
+            self.capture = None;
+            self.shortcuts_apply();
+            localized!(
+                self.p.language,
+                "Removed shortcut for {}",
+                "Tombol pintas {} dihapus",
+                owner_name(self.p.language, owner)
+            )
+        } else {
+            let key = match (Key { mods, vk }).check() {
+                Ok(k) => k,
+                Err(why) => {
+                    let why = self.p.language.message(why);
+                    self.label(
+                        100,
+                        &localized!(
+                            self.p.language,
+                            "{why}. Try again or press Esc.",
+                            "{why}. Coba lagi atau tekan Esc."
+                        ),
+                    );
+                    return true;
+                }
+            };
+            let moved = hotkey::assign(&mut self.p.keys, owner, key);
+            let enabled = std::mem::replace(&mut self.p.shortcuts, true);
+            self.capture = None;
+            self.shortcuts_apply();
+            if self.taken.contains(&owner) {
+                self.p.keys = before;
+                self.p.shortcuts = enabled;
+                self.capture = Some(owner);
+                self.shortcuts_apply();
+                self.label(
+                    100,
+                    &localized!(
+                        self.p.language,
+                        "{} is in use by another app. Try another key.",
+                        "{} dipakai aplikasi lain. Coba yang lain.",
+                        key.name()
+                    ),
+                );
+                return true;
+            }
+            match moved {
+                Some(i) => localized!(
+                    self.p.language,
+                    "{}   •   {}   •   moved from {}",
+                    "{}   •   {}   •   dipindah dari {}",
+                    owner_name(self.p.language, owner),
+                    key.name(),
+                    owner_name(self.p.language, i)
+                ),
+                None => format!(
+                    "{}   •   {}",
+                    owner_name(self.p.language, owner),
+                    key.name()
+                ),
+            }
+        };
+        self.label(100, &msg);
+        if let Err(e) = self.save() {
+            self.label(100, &self.p.language.error(&e.to_string()));
+        }
+        true
+    }
+    pub(super) unsafe fn shortcut_pressed(&mut self, id: usize) {
+        if !self.p.shortcuts || self.capture.is_some() {
+            return;
+        }
+        let owner = id.wrapping_sub(1);
+        let command = match owner {
+            STOP => 35,
+            VOICE => 85,
+            VOICE_ON | VOICE_OFF => {
+                if self.p.enabled == (owner == VOICE_ON) {
+                    return;
+                }
+                85
+            }
+            HEAR => 502,
+            HEAR_ON => 503,
+            HEAR_OFF => 504,
+            BACKGROUND => 333,
+            MUTE => 334,
+            PUSH_VOICE | PUSH_MUTE | BLEEP => {
+                if SetTimer(self.hw, 2, 15, None) == 0 {
+                    return;
+                }
+                match owner {
+                    PUSH_VOICE => self.holds.voice = true,
+                    PUSH_MUTE => self.holds.mute = true,
+                    _ => self.holds.bleep = true,
+                }
+                self.sync();
+                return;
+            }
+            _ => match owner_slot(owner) {
+                Some(i) if i < self.p.pads.len() => pad_id(i, PLAY),
+                _ => return,
+            },
+        };
+        if let Err(e) = self.command(command, None) {
+            self.label(100, &self.p.language.error(&e.to_string()));
+        } else if self.p.alert && (STOP + 1..OWNERS).contains(&owner) {
+            MessageBeep(MB_OK);
+        }
+    }
+}

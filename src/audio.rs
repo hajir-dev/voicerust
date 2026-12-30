@@ -1,0 +1,595 @@
+use crate::{dsp::Fx, flow::Flow};
+use cpal::{traits::*, Device, SampleFormat};
+use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
+use std::{
+    fs::File,
+    io::BufReader,
+    path::Path,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed},
+        Arc,
+    },
+};
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+#[derive(Default)]
+pub struct Controls {
+    /// Peak since the last meter refresh, scaled to 0..65535.
+    pub peak: AtomicUsize,
+    pub tone: [AtomicUsize; 4],
+    pub muted: AtomicBool,
+    pub bleep: AtomicBool,
+    pub ambience: AtomicBool,
+    pub bypass: AtomicBool,
+    pub effect: AtomicUsize,
+    pub gain: AtomicUsize,
+    pub failed: AtomicBool,
+    /// Lets the user hear their own processed voice on the monitor.
+    pub hear: AtomicBool,
+    pub monitor: AtomicUsize,
+}
+#[cfg(windows)]
+fn all_outputs() -> Result<Vec<Device>> {
+    Ok(cpal::default_host().output_devices()?.collect())
+}
+/// cpal 0.15 opens outputs as inputs to read their formats. macOS refuses that
+/// for devices without a microphone, such as built-in speakers, so cpal hides
+/// them. Devices without any output report an empty list instead of an error.
+#[cfg(target_os = "macos")]
+fn all_outputs() -> Result<Vec<Device>> {
+    let list = cpal::default_host().devices()?;
+    Ok(list
+        .filter(|d| {
+            d.supported_output_configs()
+                .map_or(true, |mut c| c.next().is_some())
+        })
+        .collect())
+}
+fn open_output(d: &Device) -> Result<(OutputStream, OutputStreamHandle)> {
+    // The same devices have no readable format. macOS converts from this one.
+    #[cfg(target_os = "macos")]
+    if d.default_output_config().is_err() {
+        let config = cpal::SupportedStreamConfig::new(
+            2,
+            cpal::SampleRate(48000),
+            cpal::SupportedBufferSize::Unknown,
+            SampleFormat::F32,
+        );
+        return Ok(OutputStream::try_from_device_config(d, config)?);
+    }
+    Ok(OutputStream::try_from_device(d)?)
+}
+pub fn devices(input: bool) -> Vec<String> {
+    let list: Vec<Device> = if input {
+        cpal::default_host()
+            .input_devices()
+            .map(Iterator::collect)
+            .unwrap_or_default()
+    } else {
+        all_outputs().unwrap_or_default()
+    };
+    let names = list.into_iter().filter_map(|d| d.name().ok());
+    // Debug builds can pretend that a cable is installed or missing.
+    #[cfg(debug_assertions)]
+    let names = names
+        .filter(|n| std::env::var_os("VOICERUST_TEST_BARE").is_none() || !n.contains("VB-Audio"))
+        .chain(
+            std::env::var(if input {
+                "VOICERUST_TEST_IN"
+            } else {
+                "VOICERUST_TEST_OUT"
+            })
+            .into_iter()
+            .filter(|n| !n.is_empty()),
+        );
+    names.collect()
+}
+pub fn default_name(input: bool) -> Option<String> {
+    device(input, "").ok()?.name().ok()
+}
+fn device(input: bool, name: &str) -> Result<Device> {
+    let h = cpal::default_host();
+    let d = if name.is_empty() {
+        if input {
+            h.default_input_device()
+        } else {
+            h.default_output_device()
+        }
+    } else {
+        let ds: Vec<Device> = if input {
+            h.input_devices()?.collect()
+        } else {
+            all_outputs()?
+        };
+        let mut renamed = None;
+        ds.into_iter().find(|d| {
+            let Ok(current) = d.name() else { return false };
+            if !input && crate::devices::same_stereo_line(name, &current) {
+                renamed = Some(d.clone());
+            }
+            current == name
+        })
+        .or(renamed)
+    };
+    d.ok_or_else(|| "Perangkat tidak tersedia. Pilih perangkat lain.".into())
+}
+struct Voice {
+    flow: Flow,
+    copy: Option<rtrb::Producer<f32>>,
+    ctrl: Arc<Controls>,
+    fx: Fx,
+    room: crate::vocoder::Reverb,
+    phase: f32,
+    rate: u32,
+}
+impl Iterator for Voice {
+    type Item = f32;
+    fn next(&mut self) -> Option<f32> {
+        let input = self.flow.next();
+        let bleep = self.ctrl.bleep.load(Relaxed);
+        let silent = self.ctrl.muted.load(Relaxed) || bleep;
+        let x = if silent { 0. } else { input };
+        let signal = if self.ctrl.bypass.load(Relaxed) {
+            x
+        } else {
+            self.fx.process(
+                x,
+                self.ctrl.effect.load(Relaxed),
+                self.ctrl.tone.each_ref().map(|v| v.load(Relaxed)),
+            )
+        };
+        let ambience = self.ctrl.ambience.load(Relaxed);
+        let tail = self.room.tick(if ambience { signal } else { 0. });
+        let signal = if bleep {
+            self.phase = (self.phase + 1000. / self.rate as f32).fract();
+            0.15 * (self.phase * std::f32::consts::TAU).sin()
+        } else if silent {
+            0.
+        } else if ambience {
+            signal + 0.35 * tail
+        } else {
+            signal
+        };
+        let y = (signal * self.ctrl.gain.load(Relaxed) as f32 / 100.).clamp(-1., 1.);
+        if let Some(copy) = &mut self.copy {
+            let _ = copy.push(y);
+        }
+        Some(y)
+    }
+}
+/// The processed voice on the monitor, which runs on its own clock.
+struct Tap {
+    flow: Flow,
+    ctrl: Arc<Controls>,
+    rate: u32,
+}
+impl Iterator for Tap {
+    type Item = f32;
+    fn next(&mut self) -> Option<f32> {
+        let x = self.flow.next();
+        let volume = self.ctrl.monitor.load(Relaxed) as f32 / 100.;
+        Some(if self.ctrl.hear.load(Relaxed) {
+            x * volume
+        } else {
+            0.
+        })
+    }
+}
+/// Joins the channels of a microphone. Many USB devices report stereo but fill
+/// only one side, and a plain average would halve their volume.
+struct Mono {
+    power: Vec<f32>,
+}
+impl Mono {
+    fn join(&mut self, frame: impl Iterator<Item = f32> + Clone) -> f32 {
+        for (x, p) in frame.clone().zip(&mut self.power) {
+            *p += (x * x - *p) * 0.0005;
+        }
+        let (mut sum, mut used) = (0., 0);
+        let top = self.power.iter().fold(0f32, |m, p| m.max(*p));
+        for (x, p) in frame.zip(&self.power) {
+            if *p >= top * 0.001 {
+                sum += x;
+                used += 1;
+            }
+        }
+        sum / used.max(1) as f32
+    }
+}
+impl Source for Tap {
+    fn channels(&self) -> u16 {
+        1
+    }
+    fn sample_rate(&self) -> u32 {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<std::time::Duration> {
+        None
+    }
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+}
+impl Source for Voice {
+    fn channels(&self) -> u16 {
+        1
+    }
+    fn sample_rate(&self) -> u32 {
+        self.rate
+    }
+    fn total_duration(&self) -> Option<std::time::Duration> {
+        None
+    }
+    fn current_frame_len(&self) -> Option<usize> {
+        None
+    }
+}
+pub struct Audio {
+    mic: Option<(cpal::Stream, Vec<Sink>)>,
+    /// Sinks of the current clip. True marks the one on the monitor.
+    clip: Vec<(Sink, bool)>,
+    out: (OutputStream, OutputStreamHandle),
+    monitor: Option<(OutputStream, OutputStreamHandle)>,
+    monitor_name: Option<String>,
+    // The soundboard can follow the system without moving the live microphone.
+    clip_output: Option<(String, OutputStream, OutputStreamHandle)>,
+    /// Rate of the voice chain. RNNoise expects 48 kHz and accepts 44.1.
+    rate: u32,
+    /// Why the monitor is missing, once.
+    pub note: Option<String>,
+}
+impl Audio {
+    /// A missing monitor is reported in `note` and never stops the main output.
+    pub fn open(name: &str, monitor: Option<&str>) -> Result<Self> {
+        let main = device(false, name)?;
+        let out = open_output(&main)?;
+        let rate = main
+            .default_output_config()
+            .map(|c| c.sample_rate().0)
+            .ok()
+            .filter(|r| (44100..=48000).contains(r))
+            .unwrap_or(48000);
+        let mut note = None;
+        let mut monitor_name = None;
+        let monitor = monitor.and_then(|m| {
+            let found = device(false, m).and_then(|d| {
+                if d.name().ok() == main.name().ok() {
+                    return Err("sama dengan Output".into());
+                }
+                let output = open_output(&d)?;
+                monitor_name = d.name().ok();
+                Ok(output)
+            });
+            found
+                .map_err(|e| note = Some(format!("Pemantauan tidak aktif   •   {e}")))
+                .ok()
+        });
+        Ok(Self {
+            mic: None,
+            clip: vec![],
+            out,
+            monitor,
+            monitor_name,
+            clip_output: None,
+            rate,
+            note,
+        })
+    }
+    pub fn live(&self) -> bool {
+        self.mic.is_some()
+    }
+    pub fn stop_mic(&mut self) {
+        self.mic = None;
+    }
+    pub fn start(&mut self, name: &str, ctrl: Arc<Controls>) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        crate::mac::mic::check()?;
+        let dev = device(true, name)?;
+        let cfg = dev.default_input_config()?;
+        let rate = cfg.sample_rate().0;
+        let channels = cfg.channels() as usize;
+        let (mut tx, rx) = rtrb::RingBuffer::new(rate as usize / 4);
+        let mut mono = Mono {
+            power: vec![0.; channels],
+        };
+        ctrl.failed.store(false, Relaxed);
+        let on_error = {
+            let c = ctrl.clone();
+            move |_| c.failed.store(true, Relaxed)
+        };
+        let gate = ctrl.clone();
+        macro_rules! capture {
+            ($ty:ty) => {
+                dev.build_input_stream(
+                    &cfg.clone().into(),
+                    move |samples: &[$ty], _| {
+                        // Also gate before buffering so muted speech cannot play on release.
+                        let silent = gate.muted.load(Relaxed) || gate.bleep.load(Relaxed);
+                        let mut peak = 0f32;
+                        for frame in samples.chunks_exact(channels) {
+                            let sample =
+                                mono.join(frame.iter().map(|v| cpal::Sample::to_sample(*v)));
+                            let sample = if silent { 0. } else { sample };
+                            peak = peak.max(sample.abs());
+                            let _ = tx.push(sample);
+                        }
+                        gate.peak
+                            .fetch_max((peak.min(1.) * 65535.) as usize, Relaxed);
+                    },
+                    on_error,
+                    None,
+                )?
+            };
+        }
+        let stream = match cfg.sample_format() {
+            SampleFormat::F32 => capture!(f32),
+            SampleFormat::I16 => capture!(i16),
+            SampleFormat::I32 => capture!(i32),
+            SampleFormat::U16 => capture!(u16),
+            _ => return Err("Format mikrofon tidak didukung".into()),
+        };
+        let sink = Sink::try_new(&self.out.1)?;
+        let mut sinks = vec![];
+        let mut copy = None;
+        if let Some((_, handle)) = &self.monitor {
+            let (tx, rx) = rtrb::RingBuffer::new(self.rate as usize / 4);
+            let tap = Sink::try_new(handle)?;
+            tap.append(Tap {
+                flow: Flow::new(rx, self.rate, self.rate),
+                ctrl: ctrl.clone(),
+                rate: self.rate,
+            });
+            copy = Some(tx);
+            sinks.push(tap);
+        }
+        sink.append(Voice {
+            flow: Flow::new(rx, rate, self.rate),
+            copy,
+            ctrl,
+            rate: self.rate,
+            fx: Fx::new(self.rate),
+            room: crate::vocoder::Reverb::new(self.rate as f32),
+            phase: 0.,
+        });
+        stream.play()?;
+        sinks.push(sink);
+        self.mic = Some((stream, sinks));
+        Ok(())
+    }
+    /// A preview stays on the monitor when there is one, so callers do not hear it.
+    pub fn play(&mut self, path: &Path, preview: bool, vol: f32, monitor: usize, local: Option<&str>) -> Result<()> {
+        let extra = local.filter(|n| Some(*n) != self.monitor_name.as_deref());
+        if let Some(name) = extra {
+            if !self.clip_output.as_ref().is_some_and(|o| o.0 == name) {
+                let (stream, handle) = open_output(&device(false, name)?)?;
+                self.clip_output = Some((name.to_owned(), stream, handle));
+            }
+        } else {
+            self.clip_output = None;
+        }
+        let ears = self.clip_output.as_ref().map(|o| &o.2)
+            .or_else(|| self.monitor.as_ref().map(|o| &o.1));
+        let mut clip = vec![];
+        for (handle, side) in [(Some(&self.out.1), false), (ears, true)] {
+            let Some(handle) = handle else { continue };
+            if preview && !side && ears.is_some() {
+                continue;
+            }
+            let decoder = Decoder::new(BufReader::new(File::open(path)?))?;
+            let sink = Sink::try_new(handle)?;
+            sink.pause();
+            sink.append(decoder);
+            clip.push((sink, side));
+        }
+        self.clip = clip;
+        self.volume(vol, monitor);
+        self.clip.iter().for_each(|(s, _)| s.play());
+        Ok(())
+    }
+    pub fn volume(&self, v: f32, monitor: usize) {
+        for (s, side) in &self.clip {
+            let own = if *side { monitor as f32 / 100. } else { 1. };
+            s.set_volume(v / 100. * own)
+        }
+    }
+    pub fn paused(&self) -> bool {
+        self.clip.first().is_some_and(|(s, _)| s.is_paused())
+    }
+    pub fn toggle_pause(&self) {
+        let resume = self.paused();
+        for (sink, _) in &self.clip {
+            if resume {
+                sink.play()
+            } else {
+                sink.pause()
+            }
+        }
+    }
+    pub fn stop(&mut self) {
+        self.clip.clear()
+    }
+    pub fn playing(&self) -> bool {
+        self.clip.iter().any(|(s, _)| !s.empty())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn voice(rx: rtrb::Consumer<f32>, ctrl: &Arc<Controls>) -> Voice {
+        Voice {
+            flow: Flow::new(rx, 48000, 48000),
+            copy: None,
+            ctrl: ctrl.clone(),
+            fx: Fx::new(48000),
+            room: crate::vocoder::Reverb::new(48000.0),
+            phase: 0.,
+            rate: 48000,
+        }
+    }
+    #[test]
+    fn synthetic_mic_gain_and_recovery() {
+        let (mut tx, rx) = rtrb::RingBuffer::new(12000);
+        let ctrl = Arc::new(Controls::default());
+        ctrl.bypass.store(true, Relaxed);
+        ctrl.gain.store(50, Relaxed);
+        let mut voice = voice(rx, &ctrl);
+        let mut run = |x: f32, n: usize| {
+            let mut last = 0.;
+            for _ in 0..n / 480 {
+                for _ in 0..480 {
+                    let _ = tx.push(x);
+                }
+                last = voice.by_ref().take(480).last().unwrap();
+            }
+            last
+        };
+        assert!((run(0.8, 9600) - 0.4).abs() < 0.001);
+        ctrl.gain.store(100, Relaxed);
+        assert!((run(-0.6, 9600) + 0.6).abs() < 0.001);
+        assert!(voice.by_ref().take(9600).last().unwrap().abs() < 0.001);
+    }
+    #[test]
+    fn mute_and_bleep_replace_the_microphone() {
+        let (mut tx, rx) = rtrb::RingBuffer::new(12000);
+        let ctrl = Arc::new(Controls::default());
+        ctrl.gain.store(100, Relaxed);
+        ctrl.bypass.store(true, Relaxed);
+        let mut source = voice(rx, &ctrl);
+        for _ in 0..4000 {
+            tx.push(0.8).unwrap();
+        }
+        assert!(source.by_ref().take(2400).last().unwrap() > 0.7);
+        ctrl.muted.store(true, Relaxed);
+        assert!(source.by_ref().take(480).all(|v| v == 0.));
+        ctrl.bleep.store(true, Relaxed);
+        let tone: Vec<_> = source.by_ref().take(480).collect();
+        assert!(tone.iter().all(|v| v.abs() <= 0.151));
+        assert!(tone.iter().any(|v| *v < -0.14));
+        ctrl.bleep.store(false, Relaxed);
+        assert_eq!(source.next(), Some(0.));
+        ctrl.muted.store(false, Relaxed);
+        assert!(source.next().unwrap() > 0.7);
+    }
+    #[test]
+    fn one_sided_stereo_keeps_its_volume() {
+        let mut mono = Mono { power: vec![0.; 2] };
+        let wave = |i: usize| (i as f32 * 0.05).sin() * 0.5;
+        for i in 0..9600 {
+            let got = mono.join([wave(i), 0.].into_iter());
+            assert!((got - wave(i)).abs() < 1e-6, "{i}");
+        }
+        let last = (0..48000)
+            .map(|i| mono.join([wave(i), wave(i)].into_iter()))
+            .last();
+        assert!((last.unwrap() - wave(47999)).abs() < 1e-6);
+    }
+    #[test]
+    fn monitor_hears_the_processed_voice() {
+        let (mut tx, rx) = rtrb::RingBuffer::new(12000);
+        let (copy, tap) = rtrb::RingBuffer::new(12000);
+        let ctrl = Arc::new(Controls::default());
+        ctrl.bypass.store(true, Relaxed);
+        ctrl.gain.store(100, Relaxed);
+        ctrl.monitor.store(50, Relaxed);
+        let mut voice = voice(rx, &ctrl);
+        voice.copy = Some(copy);
+        let mut tap = Tap {
+            flow: Flow::new(tap, 48000, 48000),
+            ctrl: ctrl.clone(),
+            rate: 48000,
+        };
+        let mut run = || {
+            (0..9600)
+                .map(|_| {
+                    let _ = tx.push(0.8);
+                    voice.next();
+                    tap.next().unwrap()
+                })
+                .last()
+                .unwrap()
+        };
+        assert_eq!(run(), 0., "own voice is off by default");
+        ctrl.hear.store(true, Relaxed);
+        assert!((run() - 0.4).abs() < 0.001);
+    }
+    #[test]
+    #[ignore = "Needs two real output devices, plays silence"]
+    fn plays_on_two_real_devices() {
+        let main = default_name(false).unwrap();
+        let other = devices(false)
+            .into_iter()
+            .find(|n| *n != main && !crate::devices::is_virtual(n))
+            .unwrap();
+        let file =
+            std::env::temp_dir().join(format!("voicerust-silence-{}.wav", std::process::id()));
+        let mut wav = b"RIFF\x64\x56\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x40\x56\0\0".to_vec();
+        wav.resize(44 + 22080, 0);
+        std::fs::write(&file, wav).unwrap();
+        println!("{main} + {other}");
+        let mut a = Audio::open(&main, Some(&other)).unwrap();
+        assert_eq!(a.note, None);
+        a.play(&file, false, 50., 50, None).unwrap();
+        assert_eq!(a.clip.len(), 2);
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        for (s, side) in &a.clip {
+            assert!(s.empty(), "monitor {side} did not play");
+        }
+        a.play(&file, true, 50., 50, None).unwrap();
+        assert!(
+            a.clip.len() == 1 && a.clip[0].1,
+            "preview leaked to the main output"
+        );
+        let same = Audio::open(&main, Some(&main)).unwrap();
+        assert!(same.monitor.is_none() && same.note.is_some());
+        let gone = Audio::open(&main, Some("tidak ada")).unwrap();
+        assert!(gone.monitor.is_none() && gone.note.is_some());
+        std::fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn all_effects_finite_at_common_rates() {
+        for rate in [16000, 44100, 48000, 96000] {
+            let mut fx = Fx::new(rate);
+            for id in 0..crate::dsp::NAMES.len() {
+                for i in 0..rate {
+                    assert!(fx.tick((i as f32 * 0.023).sin(), id).is_finite());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+#[ignore = "Opens every real output device, plays silence"]
+fn every_mac_output_plays() {
+    let outputs = devices(false);
+    println!("{outputs:?}");
+    assert!(!outputs.is_empty());
+    for name in &outputs {
+        let audio = Audio::open(name, None).expect(name);
+        let sink = Sink::try_new(&audio.out.1).unwrap();
+        let silence = vec![0f32; 9600];
+        sink.append(rodio::buffer::SamplesBuffer::new(1, 48000, silence));
+        let start = std::time::Instant::now();
+        while !sink.empty() {
+            assert!(start.elapsed().as_secs() < 5, "{name} does not play");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        println!("{name}: {} ms", start.elapsed().as_millis());
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "Requires the renamed VB-Audio playback devices"]
+fn renamed_windows_lines() {
+    let outputs = devices(false);
+    let line = crate::devices::cable(&outputs).expect("stereo playback");
+    println!("Stereo: {line}, default: {:?}", default_name(false));
+    assert!(line.starts_with(crate::devices::LINE));
+    assert!(outputs
+        .iter()
+        .any(|n| n.starts_with(crate::devices::LINE_MULTI)));
+    assert!(!crate::devices::needs_line_names(&outputs));
+    assert!(device(false, line).is_ok());
+}

@@ -1,0 +1,98 @@
+name: Release
+
+# A tag v<version> publishes a release. A release/* branch only builds and tests.
+on:
+  push:
+    branches: ['release/**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust for the GNU target
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          rustup default stable-x86_64-pc-windows-gnu
+          windres --version | Select-Object -First 1
+      - name: Test and package
+        run: |
+          ./package.ps1
+          cargo run --release --locked --example clip_build_id -- target/release/voicerust.exe
+      - name: Install, start and remove
+        run: |
+          $setup = (Get-Item dist/VoiceRust-Setup-*.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\VoiceRust"
+          $p = Start-Process $setup '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup failed: $($p.ExitCode)" }
+          $app = Start-Process "$dir\voicerust.exe" -PassThru
+          Start-Sleep 10
+          $app.Refresh()
+          if ($app.HasExited) { throw "VoiceRust stopped: $($app.ExitCode)" }
+          "Window: '$($app.MainWindowTitle)', version $((Get-Item "$dir\voicerust.exe").VersionInfo.ProductVersion)"
+          $p = Start-Process "$dir\uninstall.exe" '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "Uninstall failed: $($p.ExitCode)" }
+          if (Test-Path "$dir\voicerust.exe") { throw 'The program is still there' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/VoiceRust-Setup-*.exe
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test and package
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          ./package.sh
+          cargo run --release --locked --example clip_build_id -- dist/VoiceRust.app/Contents/MacOS/voicerust
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/VoiceRust-*.dmg
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          cat assets/changes.md > notes.md
+          sed "s/@VERSION@/$version/g" assets/release-notes.md >> notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release already exists, preserving published installers."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "VoiceRust $version" --notes-file notes.md \
+            "files/VoiceRust-Setup-$version.exe" "files/VoiceRust-$version.dmg"
+
+  # GITHUB_TOKEN-created releases do not start another release event.
+  deploy:
+    needs: publish
+    uses: ./.github/workflows/cdn.yml
+    # Lets the called job read the secrets of its voicerust-cdn environment.
+    secrets: inherit
+    with:
+      tag: ${{ github.ref_name }}

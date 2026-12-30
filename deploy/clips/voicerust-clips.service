@@ -1,0 +1,22 @@
+[Unit]
+Description=VoiceRust private clip downloads
+After=network.target
+
+[Service]
+DynamicUser=yes
+SupplementaryGroups=vrclipread
+ExecStart=/opt/voicerust/vrclips
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

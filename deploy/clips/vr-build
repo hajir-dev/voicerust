@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+dir=/etc/voicerust/builds
+case "$1" in
+list) ls -1 "$dir"; exit;;
+allow|revoke) ;;
+*) echo "usage: vr-build allow ID | revoke ID | list"; exit 1;;
+esac
+case "$2" in *[!a-f0-9]*) exit 2;; esac
+test "${#2}" = 24
+if [ "$1" = allow ]; then
+  install -m 644 /dev/null "$dir/$2"
+else
+  unlink "$dir/$2"
+fi

@@ -1,0 +1,77 @@
+name: Deploy VoiceRust CDN
+
+on:
+  release:
+    # A stable release emits both published and released. One is enough.
+    types: [released]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Stable GitHub release tag
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: voicerust-cdn
+    concurrency:
+      group: voicerust-cdn
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Retrieve the published assets and tagged policies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          mkdir files
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > files/release.json
+          jq -e --arg tag "$TAG" '.tag_name == $tag and (.draft == false) and (.prerelease == false)' files/release.json
+          gh release download "$TAG" --dir files -p "VoiceRust-Setup-${TAG#v}.exe" -p "VoiceRust-${TAG#v}.dmg"
+          for doc in PRIVACY.md TERMS.md; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$doc?ref=$TAG" -H 'Accept: application/vnd.github.raw+json' > "files/$doc"
+          done
+          command -v 7z || (sudo apt-get update -qq && sudo apt-get install -y 7zip)
+          /usr/bin/python3 -c 'import cryptography'
+      - name: Test the receiver
+        run: /usr/bin/python3 deploy/updates/test_release.py
+      - name: Verify assets, identify builds and sign update
+        env:
+          SIGNING_KEY: ${{ secrets.VR_UPDATE_SIGNING_KEY }}
+        run: /usr/bin/python3 deploy/updates/publish.py files > "$RUNNER_TEMP/bundle"
+      - name: Activate on CDN
+        env:
+          DEPLOY_KEY: ${{ secrets.VR_CDN_DEPLOY_KEY }}
+          CDN_HOST: ${{ secrets.VR_CDN_HOST }}
+          KNOWN_HOSTS: ${{ secrets.VR_CDN_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/vr-deploy"
+          hosts="$RUNNER_TEMP/vr-hosts"
+          trap 'rm -f "$key" "$hosts" "$RUNNER_TEMP/bundle"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          ssh -T -o BatchMode=yes -o ConnectTimeout=20 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$hosts" -i "$key" "vrdeploy@${CDN_HOST:?}" < "$RUNNER_TEMP/bundle"
+      - name: Check live metadata, signature and downloads
+        run: /usr/bin/python3 deploy/updates/verify.py files/release.json

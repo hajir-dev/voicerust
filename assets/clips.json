@@ -1,0 +1,602 @@
+[
+  {
+    "category": "01 Meme",
+    "slug": "4827-daddy-chill",
+    "name": "Daddy Chill",
+    "sha256": "97eb32105893eab2fe507e9d1f373f1498b3d18899b83d79ec7553033db41acf"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "1570-shrimp-alfredo",
+    "name": "Shrimp Alfredo",
+    "sha256": "651a7973eca7c27bc25bc389b0bbd390be455e49a36444032af2346c5e7a9c25"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "4375-emotional-damage",
+    "name": "Emotional Damage",
+    "sha256": "501ca446cd42fdba2c9cf02c725331b946f6c30756e51314f81f71839a2dacc0"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "7771-bruh",
+    "name": "Bruh",
+    "sha256": "a357dd9f99ff1f40e606fdc3333c979710266b406e74bcb840041ed252522b48"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "9263-im-in-danger",
+    "name": "In Danger",
+    "sha256": "59e0b867028a9cd3e99e934fabb74407a108ed6b58baee02a6ccd8b5362ce69c"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "740961-you-done-goofed",
+    "name": "Done Goofed",
+    "sha256": "92c671a3b0ae1fac86800bc44cf7a74cd37e0b8353efe72e359467c1cb1389f1"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "8349-you-re-not-that-guy",
+    "name": "Not That Guy",
+    "sha256": "ceb6cc177fbdc299dab97c7ccb8856da0fc070fc82c3a83a7f837e533a456217"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "000337-stop-it-get-some-help-from-michael-jordan",
+    "name": "Stop It",
+    "sha256": "72136d92c41c97672863691b6c49a0cfd51e5182de08e80ccc94dbf20ed99a12"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "1078-this-guy-stinks",
+    "name": "This Guy Stinks",
+    "sha256": "76ee976b0a8ed211fd91bc49b4ceb6b6f885fc83f82c88c799ca760599a593c4"
+  },
+  {
+    "category": "01 Meme",
+    "slug": "620751-what-the-dog-going",
+    "name": "What the Dog Doing",
+    "sha256": "48f19e81a3d9caae64833fab24786628ff28011ef3d7e85f3c1c98f276708df1"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "9836-huh",
+    "name": "Huh",
+    "sha256": "22700bfd31ffcb7d59da89bce2a2cf41f6cc5cf2c01fb523cb0464838cef7e05"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "7757-wow",
+    "name": "Wow",
+    "sha256": "d0102397da0dca2affa70911f870fe876f049bcaef0e7c39a532f76b3851ef05"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "9838-yipee",
+    "name": "Yippee",
+    "sha256": "21c72bddbb0a7c0d2b011542bc8fb1e7d5000835bb8a854215a3943a8556e111"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "370627-rebekah-anne-sigh",
+    "name": "Sigh",
+    "sha256": "478e955ce30821920343c22b53ed5bcaef8bf74a89841e1ef4e666b16b77cf4b"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "160427-are-you-kiddin-me-original",
+    "name": "Are You Kidding",
+    "sha256": "e93eb349a89b46d993ae533ed18a99bcbea76d3df8324a76095974cbeef3768d"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "048270-stewie-disgusted-reaction",
+    "name": "Disgusted",
+    "sha256": "ee0812fb68b9123b2df3184ab1475187225fb6976a00338ea1a7d60af4013b9f"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "3377-are-you-sure-about-that",
+    "name": "Are You Sure",
+    "sha256": "1ee3989156d94ebe1132e6fdd7b70021c07a52abbf7e2849e698b8264428f91d"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "434688-kool-aid-man-oh-come-on-family-guy",
+    "name": "Oh Come On",
+    "sha256": "0b42ff30e80becb2573304e2fef48a86a38eefdb4be1daef983cebde6e136de6"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "503182-wow-nicely-done",
+    "name": "Nicely Done",
+    "sha256": "6b43ef774f4dd25c7deac409546d0522d59181310476012cfd0989088822ccf1"
+  },
+  {
+    "category": "02 Reaksi",
+    "slug": "127048-ain-t-nobody-got-time-fo-dat",
+    "name": "No Time For That",
+    "sha256": "57c5e2560fb49502aecda8be4d34cb8d3ccca5161ea3fc2251bbf39e9a05f5aa"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "5974-laugh",
+    "name": "Laugh",
+    "sha256": "92cc252a8264abbe0d791c1eca3b6d3aa37bb0237e1e733e40d5990b80794db6"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "1459-frog-laughing-meme",
+    "name": "Frog Laugh",
+    "sha256": "97297b3759a41a340782ec10c64e55e78f8d62d780e7aaec63337c7b80f08631"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "911901-laugh-clap-track",
+    "name": "Laugh and Clap",
+    "sha256": "3bb5a4511e7f6aa46479e82ac7a8c52b5ba9e68fd2c5565c01a2f5b38417f5c4"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "083298-05-baby-laugh-meme",
+    "name": "Baby Laugh",
+    "sha256": "1a8862951f78fa5745a126254770c133e8a5b8b33745f1b5f898d78508e095ba"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "840725-ian-malcolm-laugh",
+    "name": "Malcolm Laugh",
+    "sha256": "b708640f12b04b90403b23d8807a6a1e25ed07a8e22e2a2fc6a08ede768344b8"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "213728-a-haha",
+    "name": "Aha",
+    "sha256": "216f3ddde623a7f3afc83fc8e17b798684174119fab7d624ca1e46e94425b90e"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "166255-laughing-sound-guy",
+    "name": "Laughing Guy",
+    "sha256": "9d810ba21bdea2fadc489134de4b90a7e87896722a27a186b92c0a29e122a875"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "434948-brook-laughter",
+    "name": "Brook Laugh",
+    "sha256": "c7ca1fc86a56f5a538dd3a9fe0436b56c697bc03da52a44075587679f6cfeb85"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "961364-bongo-laugh",
+    "name": "Bongo Laugh",
+    "sha256": "6e2d73245fbdb4404e536e9378d1df006e32c2c006b32523022ae3c91d0cf4c9"
+  },
+  {
+    "category": "03 Tawa",
+    "slug": "270012-veigar-laugh-3",
+    "name": "Veigar Laugh",
+    "sha256": "f66cbaffbf34bda528f46589353c0d4b814063217ca7ce75319a853f43ed78e1"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "285849-hello-there-obi-wan",
+    "name": "Hello There",
+    "sha256": "1dd763107bfc3e5bb4315565b03b407fc6950e6b8fa2fd38b73bdc3b3630d4c7"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "720987-1-hello-ma-am",
+    "name": "Hello Maam",
+    "sha256": "c8c38e70879dcd4f3ad2cd40cfd11ac450a73acca494ea0f7a1b02b89aefec40"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "691403-talking-benn-yes",
+    "name": "Yes Ben",
+    "sha256": "3eb3018f4987bbdf755ced73a61455965f63ac2faf964f8ed06eea04372c57fc"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "112540-yeah-ok-jake-the-dog",
+    "name": "Yeah OK",
+    "sha256": "5b4b569583dd925e85d2254187460a2ba66b2210b2e187aafe2b5df24e36c65e"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "756744-yes-queen-2",
+    "name": "Yes Queen",
+    "sha256": "898bd2cee786c1085dd81f203dc493a2a9c041a2304c90ce36be771fe3ad365b"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "327198-creepy-hello",
+    "name": "Creepy Hello",
+    "sha256": "2a7b4176bfa38ec8c0e99c502080f493ba45e54b069f6e711451a99b43f7ee90"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "629468-ahh-okay",
+    "name": "Oh Okay",
+    "sha256": "6d0ddf22b8f5c080d5c98728ce9d4b0c0eedde25000eab8a8b17437a0ba4149a"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "885073-are-you-okay",
+    "name": "Are You Okay",
+    "sha256": "28d10684af3735839013de6e24ab6eddda4275b6a5f709ea0c8da4c5d8437602"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "849123-okay-i-believe-you",
+    "name": "Believe You",
+    "sha256": "34c5d2a607111f8b90683d854cb84f8aabebeb9a7073a7217c092224165f5350"
+  },
+  {
+    "category": "04 Obrolan",
+    "slug": "660324-thanks-mate-junkrat",
+    "name": "Thanks Mate",
+    "sha256": "a59c1ce4d3848e7e3b53b59ff323dd8704e9f2f796cdbbc66ce38746708e3070"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "915942-lionwildanimal",
+    "name": "Lion",
+    "sha256": "4b9fa54116984e5eb15b3ea9fdfdac01120d2346e78744a9013e5c7c5436dc0f"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "581267-2bs-sheep",
+    "name": "Sheep",
+    "sha256": "73a060acb5eab862fc069b2ec86167a3f51ee6fd3c7bedfbb2a0404770c4e07c"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "308784-cattie-s-world-meow",
+    "name": "Kitty Meow",
+    "sha256": "d5c60305ef3b4eac1558bcd0ebb5adee534483204b0559f0d625ece5f8b9ea05"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "753760-dog-woof-woof",
+    "name": "Dog Woof",
+    "sha256": "99c980e454a7c5b09b5c8274e59c8cf3e30d7f15d3ed2b06561c2534260e877f"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "812877-psyduck",
+    "name": "Psyduck",
+    "sha256": "c80a005da9d92a366bab4b18f724fbf88d8836b45870e1c9e4fe53305d5f5374"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "664988-cat-meows-at-ring-camera",
+    "name": "Ring Camera Cat",
+    "sha256": "37a69249ce7951cd34a4aad000a819a83b043495e03532f4ce3ba2917c22596a"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "393731-cougar-meow",
+    "name": "Cougar",
+    "sha256": "e4f67227d961e388237f995a15185f1f2ceecda8e480cc4f09a61ed1a6cd0b6f"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "986351-quacking",
+    "name": "Quacking",
+    "sha256": "f3bf118b278bbaf60d0dd0272b65fe55f070c010f603759592f62ffe86ec21e0"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "883952-squeaky-duck-quack",
+    "name": "Squeaky Duck",
+    "sha256": "685726dbc5950d6adfa14bdd072d1ac1a01ad0214ab46e4e958d0d59889c5a2c"
+  },
+  {
+    "category": "05 Hewan",
+    "slug": "2569-monkey",
+    "name": "Monkey",
+    "sha256": "1b4aa56aec082ac723932efc71fab27f9b4873be14f9daa26cbec828b58eeb65"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "991820-cartoon-tiptoe",
+    "name": "Tiptoe",
+    "sha256": "81ca4820734ac7ec51ff5b719696b2b870283a54af402697f77f2b2352cc6fa9"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "285060-9-4-cartoon-pluck-dagger",
+    "name": "Dagger Pluck",
+    "sha256": "775b71e940500186251a275cace1c6e707664b34888925179535a90e276e3e52"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "897117-cartoon-tickle-2",
+    "name": "Tickle",
+    "sha256": "390ae28d3c347b5a611adb8eb8b0eac878eaa593fbdb4fbb741b24af585cc374"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "913348-whirly-twirl-and-fall-1",
+    "name": "Twirl and Fall",
+    "sha256": "9c62ff0a75d95c0c582ea97a78045bd99c081aa2640f678a5058cbd8d8d65037"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "451017-9-6-cartoon-pop",
+    "name": "Cartoon Pop",
+    "sha256": "c4aeacadaf602dc3fc64790ca7bbe90f387c8cbc23762ef144573b35e951475e"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "418456-cartoon-toink",
+    "name": "Toink",
+    "sha256": "156bce6a9f15f3a1e21efb8bf347f0a0f6e76aa265e3284cc5967d0c131a690c"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "212039-airy-twirly",
+    "name": "Twirly",
+    "sha256": "21d606fcab51e3ea9be0dc36b50033dea60a4c07f4381d39f15071cbe4b553c6"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "6144-cartoon-poof-sound-effect",
+    "name": "Poof",
+    "sha256": "81ccca5c666eb04eeeb7e2612b39f1c5e10751ebb6e847a3d4f63d6a04ad0df1"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "200459-cloth-stretches-slowly-then-pops-off",
+    "name": "Stretch Pop",
+    "sha256": "1e768ce58fd8d96d8112cddf47618285fa0fdbec2c24ff236dc20c6131ab5b16"
+  },
+  {
+    "category": "06 Kartun",
+    "slug": "751286-rapid-swishing",
+    "name": "Swish",
+    "sha256": "4b8600c843cc43244ec9a84be0538964d4c5bfaec65a1583c47b39ce840241f0"
+  },
+  {
+    "category": "07 Game",
+    "slug": "983928-surprise-emote-animal-crossing",
+    "name": "Surprise Emote",
+    "sha256": "7001250672d486046cbfec1ef6ccbee2d08daeb3156ba750f0ce6908761b67fa"
+  },
+  {
+    "category": "07 Game",
+    "slug": "469925-laughter-emote-animal-crossing",
+    "name": "Laugh Emote",
+    "sha256": "2d6673639c8be9071c33bea95ba76e1a676554809888475c4808b95aedec2313"
+  },
+  {
+    "category": "07 Game",
+    "slug": "279050-defuse-valorant",
+    "name": "Defuse",
+    "sha256": "5d77f5aea08fc31a81ca17ee4df2665adff29287fc876773f5b17418942d0ddf"
+  },
+  {
+    "category": "07 Game",
+    "slug": "115289-halo-reach-game-over-voice",
+    "name": "Game Over",
+    "sha256": "bbb9f54d1b8e5bf9219447ebe1756cbb67d5848bdf5530329e1492394211f894"
+  },
+  {
+    "category": "07 Game",
+    "slug": "6459-minecraft-cave-noise",
+    "name": "Cave Noise",
+    "sha256": "4942effb58beae8e932b059353666d99cc5c60f961d005b3ec55efe3f7661b5d"
+  },
+  {
+    "category": "07 Game",
+    "slug": "9613-roblox-bye",
+    "name": "Roblox Bye",
+    "sha256": "5d9e016598f6c37170eab511ea4871d7bfe444aae6fff8fc1e6619f8c39a63ad"
+  },
+  {
+    "category": "07 Game",
+    "slug": "796196-mk-animality",
+    "name": "Animality",
+    "sha256": "325e62e02eb27cabca4e814cb264bcc9521dc89527378edfb70abd545019a0bd"
+  },
+  {
+    "category": "07 Game",
+    "slug": "600840-fortnite-nitro-fists-air-punch-3",
+    "name": "Air Punch",
+    "sha256": "24b61b2f4acf52219c91eb0a4cd2dac4474e598bd1b0808cdbd9d87b9fe8ae84"
+  },
+  {
+    "category": "07 Game",
+    "slug": "693529-bring-more-attackers",
+    "name": "More Attackers",
+    "sha256": "ae9a3bd83a0c6be8818fd2d1ba7a7a5da4407667c74e1172aae256a101c7b253"
+  },
+  {
+    "category": "07 Game",
+    "slug": "127946-yoda-that-is-why-you-fail",
+    "name": "Why You Fail",
+    "sha256": "bf508c5fa2002f5d9be1558a2efac0cbd022fd9d52a7b25463c789e115044590"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "7287-metal-pipe",
+    "name": "Metal Pipe",
+    "sha256": "4eb1f551323dfce37f1e18d5a76e3e0ce58d0345bb32cb36c7a57f3594b5e8e1"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "017185-parachute-opens",
+    "name": "Parachute",
+    "sha256": "4c0d43c10a5ac04d881aab9f200b73a398e9814d812ce3bd8f31d9abe9f4b1f5"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "779456-oven-door-slams",
+    "name": "Oven Slam",
+    "sha256": "c8dc7676af4ced5cc956f69f021d148be20a2758e3af2713921a7c704e3f6fdb"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "155204-8d-knocking-sound",
+    "name": "Knock Knock",
+    "sha256": "35d71809fa7452f333c16f77e18f0452b12310302750ee9f95a2eae7935113bf"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "044996-camera-click-1",
+    "name": "Camera Click",
+    "sha256": "24b6e17059d9ecb4617a29831ae0f10a12626a3b221abe3541bcb51b7772976b"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "128325-adobe-flash-punch",
+    "name": "Punch",
+    "sha256": "7a01f235c9e85be3a47bf96fa230a2789acbfe6cd282b1b3e12b5333a895bc7a"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "746964-audience-clap",
+    "name": "Applause",
+    "sha256": "01deae9cf74864f1bb42a6551f54195321645a8d59de8cf0d892520aa5e73aa9"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "417660-airplane-sweep",
+    "name": "Plane Flyby",
+    "sha256": "fce9c11fbda523b770922fc43096e68c608f3963ee4ec13800b973391bb35112"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "837176-air-woosh-underwater",
+    "name": "Underwater",
+    "sha256": "bbefc10c474414ecf31b86b6aed5dd1d14510f706a3474026a98fea3108e2965"
+  },
+  {
+    "category": "08 Efek",
+    "slug": "979776-gulp-with-bubble",
+    "name": "Bubble Gulp",
+    "sha256": "e4519ea4b35155029df70be3ed25961ceb482264b2df049c22c3cc73bdac79ba"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "3607-discord-join-sound-effect",
+    "name": "Discord Join",
+    "sha256": "8b8f7847b10b8c979ef316815e36765216592f5cd21a8c61620516c5caaad4e8"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "7030-discord-leave",
+    "name": "Discord Leave",
+    "sha256": "f6ca8d8f49ddea9ec9cb9c21fdc0611d5b4792097e6e5d94fcf9c749b9d88716"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "5283-windows-10-usb-sound",
+    "name": "USB",
+    "sha256": "fe96e35a1d645550eb15d5a78d48df5700e16e6ad85d1e554d0b22452629f914"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "858757-click-button",
+    "name": "Button Click",
+    "sha256": "d146d3989ab22876a87a1ee4bc5469350f6214be853dee681c9bc48533513bb2"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "238861-ekg-heart-monitor",
+    "name": "Heart Monitor",
+    "sha256": "4d46fb9c35250c87f467f9cd95fa5d8f8e1e6aef05fa25b4f2186e53bcb3ae41"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "361725-negative-beep1",
+    "name": "Negative Beep",
+    "sha256": "1ac25b4a2dfd6b1094fc5577c3561711097691549d7353c044786ee9771ba289"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "988714-sfx-beeping-sound",
+    "name": "Beeping",
+    "sha256": "8e10d72dad2b223539fa88d97739441c3ba0c15e03b9727fed361005695f7507"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "122915-car-beep-beep",
+    "name": "Car Beep",
+    "sha256": "12e167f11ccf75f20095514c36f3ee7cc1c2e2a47129b19123ece921f1714b71"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "035253-failsafe-boop",
+    "name": "Boop",
+    "sha256": "f6a4a8e4e495470e8b4d880eaa6253f44c3b523b2f15de1f4bc20169e97d82b0"
+  },
+  {
+    "category": "09 Digital",
+    "slug": "503290-minecraft-notification",
+    "name": "Notification XP",
+    "sha256": "054e03e9e8286b3b9e771536ef98eba7f1701ff9336c001d9bcd49961407612e"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "1793-why-are-you-gay",
+    "name": "Why Are You Gay",
+    "sha256": "3a44b16161aeee7a68a6c1d77902c28a77560a3913eceb94b147ba151e053259"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "3272-you-listen-you-little-bitch",
+    "name": "Listen Bitch",
+    "sha256": "c778c39abe8bf69bd33e6420e6107b638606a372c2d192d46b92d66fc2c27565"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "6334-it-was-at-this-moment-he-knew-he-f-d-up",
+    "name": "He Knew",
+    "sha256": "9a50e5bdddf38995c4c7c5e0c716a22a91951eff7a4732ad82d0807f62192630"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "4557-eric-cartman-god-fucking-dammit",
+    "name": "God Dammit",
+    "sha256": "7a38875b25701b4eb4f6fbefab6327e3c4241807df6bc9e8513806a542b4e80e"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "557933-claptrap-swearing",
+    "name": "Claptrap Swears",
+    "sha256": "7a49d42b62a5277770faf4071671ea2b9ac3682e92cca6e64ae97c5d324c3378"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "4043-mi-bomboclaat",
+    "name": "Bomboclaat",
+    "sha256": "8ea125dccbc51caf51fba19cdad3b3883688c5453dd9b4e0f2f825fa5f3d440e"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "240151-a-la-mierda-mel",
+    "name": "A La Mierda",
+    "sha256": "410f9523e2631ca06d393373a663922654c2fbee55f336cf67e209125bd6babb"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "058101-okay-f-ck-that",
+    "name": "Okay Fuck That",
+    "sha256": "164aeffb98974541e4904be5e08255dd3a2b1b7aa105c4e7b4ff940d1ad08004"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "704634-aye-yo-wtf",
+    "name": "Ayo WTF",
+    "sha256": "f673c302ce679aa7c45da0974507680015e7b4ed651206fd10688605139055d0"
+  },
+  {
+    "category": "10 Eksplisit",
+    "slug": "782626-you-bitch",
+    "name": "You Bitch",
+    "sha256": "3ebc8ffbd129a9698d8aba94bba9de498085acfdc635134e4edd4fd6dd89f63f"
+  }
+]
