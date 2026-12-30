@@ -31,7 +31,7 @@ Pengguna v0.24.0 dan versi sebelumnya perlu memasang versi baru sekali dari [Git
 
 ## Pasang
 
-Baca [Kebijakan Privasi](PRIVACY.md) dan [Ketentuan Layanan](TERMS.md) sebelum memasang. Di aplikasi, buka **Pengaturan → Privasi** atau **Pengaturan → Ketentuan**. Pada antarmuka Inggris, pilih **Settings → Privacy** atau **Settings → Terms**.
+Baca [Kebijakan Privasi](PRIVACY.md) dan [Ketentuan Layanan](TERMS.md) sebelum memasang. Di aplikasi, buka **Pengaturan → Umum**, lalu pilih **Kebijakan Privasi** atau **Ketentuan Layanan** di bagian bawah. Pada antarmuka Inggris, buka **Settings → General**, lalu pilih **Privacy Policy** atau **Terms of Service**.
 
 Dengan VB-CABLE atau BlackHole, mikrofon bisa menyala otomatis, termasuk saat masuk ke sistem. Menutup jendela biasanya tidak mematikan mikrofon. Matikan **Mic Input** atau keluar sepenuhnya. Aplikasi lain yang memakai kabel virtual bisa merekam atau menyiarkan suara Anda.
 

@@ -909,9 +909,9 @@ impl Canvas {
             (64, "Audio", 24),
             (62, l.t("General", "Umum"), 138),
             (63, l.t("Keybinds", "Pintasan"), 252),
-            (65, l.t("Privacy", "Privasi"), 366),
-            (66, l.t("Terms", "Ketentuan"), 480),
         ] {
+            // Privacy and terms are opened from General, which also leads back.
+            let active = a.tab == id || (id == 62 && matches!(a.tab, 65 | 66));
             self.btn(
                 id,
                 name,
@@ -919,8 +919,8 @@ impl Canvas {
                 66,
                 104,
                 36,
-                if a.tab == id { WASH } else { SIDE },
-                if a.tab == id { ACCENT } else { GREY },
+                if active { WASH } else { SIDE },
+                if active { ACCENT } else { GREY },
             );
         }
         if matches!(a.tab, 65 | 66) {
@@ -1121,6 +1121,13 @@ impl Canvas {
             GREY,
             L,
         );
+        for (id, name, x) in [
+            (65, l.t("Privacy Policy", "Kebijakan Privasi"), 24),
+            (66, l.t("Terms of Service", "Ketentuan Layanan"), 164),
+        ] {
+            self.text(name, x, 541, 130, 30, 13, ACCENT, L);
+            self.hit(id, x, 541, 130, 30);
+        }
     }
     unsafe fn keybinds(&mut self, a: &App) {
         let l = a.p.language;

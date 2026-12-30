@@ -1719,12 +1719,12 @@ fn general_and_audio_have_separate_settings() {
             app.paint(dc);
             let present = |id| app.hits.iter().any(|(_, n)| *n == id);
             let mut tabs: Vec<_> = app.hits.iter()
-                .filter(|(rect, id)| rect.top > 60 && (62..=66).contains(id))
+                .filter(|(rect, id)| rect.top > 60 && (62..=64).contains(id))
                 .map(|(rect, id)| (rect.left, *id))
                 .collect();
             tabs.sort_unstable();
-            assert_eq!(tabs.iter().map(|t| t.1).collect::<Vec<_>>(), [64, 62, 63, 65, 66]);
-            for id in [612, 613, 614, 615, 700] {
+            assert_eq!(tabs.iter().map(|t| t.1).collect::<Vec<_>>(), [64, 62, 63]);
+            for id in [612, 613, 614, 615, 700, 65, 66] {
                 assert_eq!(present(id), tab == 62);
             }
             for id in [73, 114, 115, 116, 600, 604] {

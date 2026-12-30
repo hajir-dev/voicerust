@@ -4,7 +4,7 @@
 
 Pengubah suara dan soundboard untuk Windows x64 dan macOS 12 atau lebih baru. Pilih dari 15 efek suara dan putar klip WAV, MP3, OGG, atau FLAC. Semua audio diproses lokal tanpa akun atau koneksi internet.
 
-Sebelum memasang, baca [Kebijakan Privasi / Privacy Policy](PRIVACY.md) dan [Ketentuan Layanan / Terms of Service](TERMS.md). Keduanya tersedia tanpa internet di **Pengaturan → Privasi** dan **Pengaturan → Ketentuan**.
+Sebelum memasang, baca [Kebijakan Privasi / Privacy Policy](PRIVACY.md) dan [Ketentuan Layanan / Terms of Service](TERMS.md). Keduanya tersedia tanpa internet di bagian bawah **Pengaturan → Umum**.
 
 **Dengan kabel virtual, mikrofon bisa menyala otomatis saat aplikasi dibuka dan tetap aktif setelah jendela ditutup.** Matikan **Mic Input** atau keluar dari aplikasi untuk menghentikannya.
 
