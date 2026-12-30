@@ -161,6 +161,7 @@ impl Pref {
                 k.check().is_ok()
                     && !self.keys[shortcuts::STOP..shortcuts::OWNERS].contains(&Some(*k))
                     && self.talk != Some(*k)
+                    && !self.effect_keys.contains(&Some(*k))
             });
         }
     }

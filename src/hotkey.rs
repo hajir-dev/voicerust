@@ -96,7 +96,11 @@ fn system_name(vk: u32) -> String {
 }
 /// Whether the push to talk key is held. Extra keys such as Shift for running are
 /// fine, unless they turn the combination into another shortcut.
-pub fn talks(talk: Key, keys: &[Option<Key>], down: impl Fn(u32) -> bool) -> bool {
+pub fn talks(
+    talk: Key,
+    mut keys: impl Iterator<Item = Key>,
+    down: impl Fn(u32) -> bool,
+) -> bool {
     let held = |mods: u32| {
         [
             (MOD_CONTROL, VK_CONTROL),
@@ -110,16 +114,7 @@ pub fn talks(talk: Key, keys: &[Option<Key>], down: impl Fn(u32) -> bool) -> boo
     let longer = |k: &Key| k.vk == talk.vk && k.mods != talk.mods && k.mods & talk.mods == talk.mods;
     down(talk.vk)
         && held(talk.mods)
-        && !keys.iter().flatten().any(|k| longer(k) && held(k.mods))
-}
-/// Gives `key` to one owner and removes it from any other. Returns the previous owner.
-pub fn assign(keys: &mut [Option<Key>], owner: usize, key: Key) -> Option<usize> {
-    let before = keys.iter().position(|k| *k == Some(key));
-    if let Some(i) = before {
-        keys[i] = None;
-    }
-    keys[owner] = Some(key);
-    before.filter(|&i| i != owner)
+        && !keys.any(|k| longer(&k) && held(k.mods))
 }
 #[cfg(test)]
 mod tests {
@@ -169,8 +164,8 @@ mod tests {
     fn push_to_talk_yields_to_longer_shortcuts() {
         const V: u32 = 0x56;
         let (ctrl, alt, shift) = (VK_CONTROL as u32, VK_MENU as u32, VK_SHIFT as u32);
-        let keys = [None, Some(key(MOD_ALT, V)), Some(key(MOD_ALT, 0x51))];
-        let talks = |talk, held: &[u32]| talks(talk, &keys, |vk| held.contains(&vk));
+        let keys = [key(MOD_ALT, V), key(MOD_ALT, 0x51)];
+        let talks = |talk, held: &[u32]| talks(talk, keys.into_iter(), |vk| held.contains(&vk));
         assert!(talks(key(0, V), &[V]));
         assert!(talks(key(0, V), &[V, shift, ctrl]));
         assert!(!talks(key(0, V), &[V, alt]));
@@ -185,14 +180,5 @@ mod tests {
         assert_eq!(key(0, 0x61).name(), "Num 1");
         assert_eq!(key(MOD_SHIFT, 0x7b).name(), "Shift+F12");
         assert!(!key(MOD_CONTROL, 0x24).name().ends_with('+'));
-    }
-    #[test]
-    fn one_owner_per_key() {
-        let k = key(0, 0x70);
-        let mut keys = [None, Some(k), None];
-        assert_eq!(assign(&mut keys, 2, k), Some(1));
-        assert_eq!(keys, [None, None, Some(k)]);
-        assert_eq!(assign(&mut keys, 2, k), None);
-        assert_eq!(keys, [None, None, Some(k)]);
     }
 }

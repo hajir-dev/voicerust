@@ -413,6 +413,16 @@ impl Canvas {
             GREY,
             L,
         );
+        self.text(
+            l.t("Right-click an effect to add a shortcut", "Klik kanan efek untuk menambah pintasan"),
+            290,
+            257,
+            296,
+            48,
+            13,
+            GREY,
+            L,
+        );
         if ids.is_empty() {
             self.text(
                 l.t("No matching effects", "Tidak ada efek yang cocok"),
@@ -440,12 +450,29 @@ impl Canvas {
                 self.block(x + 47, y + 48, 19, 19, ACCENT, 19);
                 self.text("\u{e73e}", x + 47, y + 48, 19, 19, -11, BG, C);
             }
-            self.text(dsp::NAMES[i], x + 76, y + 17, 112, 25, 15, WHITE, L);
+            let owner = shortcuts::EFFECT + i;
+            let key = a.p.effect_keys[i];
+            let top = y + if key.is_some() { 8 } else { 17 };
+            self.text(dsp::NAMES[i], x + 76, top, 112, 25, 15, WHITE, L);
+            if let Some(key) = key {
+                let color = if a.taken.contains(&owner) {
+                    0x7070ff
+                } else if a.p.shortcuts {
+                    ACCENT
+                } else {
+                    GREY
+                };
+                self.text(&key.name(), x + 76, y + 53, 110, 18, 11, color, L);
+            }
             let (en, id) = EFFECT_DETAILS[i];
             self.text(
-                l.t(en, id),
+                if a.capture == Some(owner) {
+                    l.t("Press a key…", "Tekan tombol…")
+                } else {
+                    l.t(en, id)
+                },
                 x + 76,
-                y + 42,
+                top + 25,
                 103,
                 20,
                 13,

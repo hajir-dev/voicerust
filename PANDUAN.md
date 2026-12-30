@@ -148,9 +148,10 @@ Semua efek dihitung di komputer ini. Hanya Clean yang memakai jaringan saraf kec
 - **Tahan untuk bicara** (Push to talk) membuka mikrofon hanya selama tombolnya ditahan, juga saat **Bisukan** aktif. Mikrofon menutup 150 milidetik setelah tombol dilepas. Pilih tombol di baris pertama untuk menyalakannya, lalu gunakan sakelar **Tahan untuk bicara** untuk mematikan atau menyalakannya lagi. Selama fitur ini mati, mikrofon terbuka terus seperti biasa.
 - Di Windows, semua tombol boleh dipakai untuk bicara, misalnya V, dan tombol itu tetap sampai ke gim. Di Mac, tombolnya mengikuti aturan pintasan lain. **Tahan untuk membisukan** selalu lebih kuat. Fitur ini tetap bekerja saat **Pintasan global** dimatikan.
 - Jika gim berjalan sebagai admin, Windows bisa menyembunyikan tombol dari VoiceRust sehingga mikrofon tetap tertutup. Jalankan gim tanpa admin.
+- Di **Efek Suara**, klik kanan sebuah efek, lalu tekan kombinasi tombol. Tombolnya tampil di kartu efek. Pintasan ini memilih efek dan sekaligus menyalakan **Pengubah suara**. Pintasan efek berlaku di semua profil Soundboard.
 - Di **Soundboard**, klik **Pintas** pada slot berisi, lalu tekan kombinasi tombol. Esc membatalkan dan Delete menghapus. Ikon stop menghentikan klip yang sedang diputar.
 - F1–F24 dan tombol numpad boleh dipakai sendiri. Tombol lain membutuhkan Ctrl atau Alt. Selama VoiceRust terbuka, tombol terdaftar tidak sampai ke gim atau aplikasi lain, jadi pilih yang tidak dipakai di sana.
-- Satu kombinasi hanya untuk satu aksi atau slot. Menetapkannya lagi akan memindahkan pintasan. Teks merah berarti kombinasi sedang dipakai aplikasi lain.
+- Satu kombinasi hanya untuk satu aksi, efek, atau slot. Menetapkannya lagi akan memindahkan pintasan. Teks merah berarti kombinasi sedang dipakai aplikasi lain.
 - Tombol slot kosong dilepas sampai slot diisi lagi. Sakelar **Pintasan global** di Soundboard dan **Global** di Keybinds mengatur semua pintasan sekaligus, kecuali **Tahan untuk bicara**.
 - VoiceRust memakai `RegisterHotKey` dari Windows. Untuk **Tahan untuk bicara**, VoiceRust hanya memeriksa apakah tombol pilihan Anda dan tombol Ctrl, Alt, atau Shift sedang ditekan. Tidak ada perekaman keyboard. Sebagian gim dapat memblokir tombol pintas.
 

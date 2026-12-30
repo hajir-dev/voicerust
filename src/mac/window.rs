@@ -149,6 +149,10 @@ define_class!(
         fn mouse_down(&self, e: &NSEvent) {
             send(WM_LBUTTONDOWN, 1, self.place(e));
         }
+        #[unsafe(method(rightMouseDown:))]
+        fn right_mouse_down(&self, e: &NSEvent) {
+            send(WM_RBUTTONDOWN, 2, self.place(e));
+        }
         #[unsafe(method(mouseUp:))]
         fn mouse_up(&self, e: &NSEvent) {
             // The last step of a quick drag may only be known now.

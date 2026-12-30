@@ -68,6 +68,7 @@ struct Pref {
     /// The microphone only opens while the `talk` key is held.
     ptt: bool,
     talk: Option<crate::hotkey::Key>,
+    effect_keys: Vec<Option<crate::hotkey::Key>>,
     shortcuts: bool,
     alert: bool,
     ambience: bool,
@@ -102,6 +103,7 @@ impl Default for Pref {
             keys: vec![None; shortcuts::OWNERS],
             ptt: false,
             talk: None,
+            effect_keys: vec![None; dsp::NAMES.len()],
             shortcuts: true,
             alert: true,
             ambience: false,
@@ -149,7 +151,8 @@ fn normalize(mut p: Pref) -> Pref {
     }
     p.board_index = p.board_index.min(p.other_boards.len());
     p.normalize_slots();
-    for k in &mut p.keys {
+    p.effect_keys.resize(dsp::NAMES.len(), None);
+    for k in p.keys.iter_mut().chain(&mut p.effect_keys) {
         *k = k.filter(|k| k.check().is_ok());
     }
     p.talk = p.talk.filter(|k| k.check_talk().is_ok());
@@ -231,6 +234,8 @@ const DEFAULT_SLOTS: usize = 10;
 // Four commands per pad must fit the low word of WM_COMMAND.
 const PAD_BASE: i32 = 1000;
 const MAX_SLOTS: usize = (65536 - PAD_BASE as usize) / 4;
+/// Sets the shortcut of an effect, by position like the commands from 400.
+const EFFECT_BIND: i32 = 800;
 const PLAY: i32 = 0;
 const EDIT: i32 = 1;
 const CLEAR: i32 = 2;
@@ -586,6 +591,9 @@ impl App {
                 return Ok(());
             }
             331 | 340..=352 => return self.shortcut_command(id),
+            EFFECT_BIND.. if id < EFFECT_BIND + dsp::NAMES.len() as i32 => {
+                return self.shortcut_command(id)
+            }
             335 => return self.talk_toggle(),
             600..=607 if self.tab == 64 => {
                 let side = (id - 600) as usize / 4;
@@ -1091,6 +1099,13 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
             SetTextColor(wp as _, WHITE);
             GetStockObject(BLACK_BRUSH) as _
         }
+        WM_RBUTTONDOWN => {
+            let effect = hit() - 400;
+            if (0..dsp::NAMES.len() as i32).contains(&effect) {
+                SendMessageW(h, WM_COMMAND, (EFFECT_BIND + effect) as usize, 0);
+            }
+            0
+        }
         WM_LBUTTONDOWN => {
             let id = hit();
             SetFocus(h);
@@ -1480,6 +1495,21 @@ fn push_to_talk_is_opt_in_and_keeps_its_key() {
     assert_eq!(p.talk_key(), key(0x74));
     p.talk = key(0);
     assert_eq!(normalize(p).talk_key(), None);
+}
+#[test]
+fn effect_keys_are_saved_by_position() {
+    let key = |vk| Some(crate::hotkey::Key { mods: 0, vk });
+    let mut p = normalize(serde_json::from_str(r#"{"revision":2}"#).unwrap());
+    assert_eq!(p.effect_keys, vec![None; dsp::NAMES.len()]);
+    p.effect_keys[dsp::CLEAN] = key(0x75);
+    p.effect_keys[1] = key(0x41);
+    let mut saved = serde_json::to_value(&p).unwrap();
+    let p = normalize(serde_json::from_value(saved.clone()).unwrap());
+    assert_eq!(p.effect_keys[dsp::CLEAN], key(0x75));
+    assert_eq!(p.effect_keys[1], None, "typing must never be captured");
+    saved["effect_keys"] = serde_json::json!([{ "mods": 0, "vk": 0x76 }]);
+    let p = normalize(serde_json::from_value(saved).unwrap());
+    assert_eq!((p.effect_keys[0], p.effect_keys.len()), (key(0x76), dsp::NAMES.len()));
 }
 #[test]
 fn migration_v03() {

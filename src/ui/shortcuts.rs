@@ -32,6 +32,10 @@ pub(super) const SYSTEM: [(usize, &str); 12] = [
 /// Push to talk has its own place in the settings, because `keys` is stored by
 /// position. This is also the largest id that Windows allows for a hot key.
 pub(super) const TALK: usize = 0xbffe;
+/// The first of one shortcut per effect. They are stored like the effects, by
+/// position in `effect_keys`.
+pub(super) const EFFECT: usize = 0xb000;
+const EFFECT_END: usize = EFFECT + dsp::NAMES.len();
 /// Keeps the end of the last word after the key is released.
 const TAIL: Duration = Duration::from_millis(150);
 #[derive(Default)]
@@ -95,8 +99,10 @@ pub(super) fn talk_name(lang: Language) -> &'static str {
     lang.t("Push to talk", "Tahan untuk bicara")
 }
 fn owner_name(lang: Language, i: usize) -> String {
-    if i == TALK {
-        return talk_name(lang).into();
+    match i {
+        TALK => return talk_name(lang).into(),
+        EFFECT..EFFECT_END => return dsp::NAMES[i - EFFECT].into(),
+        _ => {}
     }
     SYSTEM.iter().find(|(owner, _)| *owner == i).map_or_else(
         || format!("Slot {}", owner_slot(i).unwrap() + 1),
@@ -108,6 +114,35 @@ fn owner_name(lang: Language, i: usize) -> String {
             .to_string()
         },
     )
+}
+impl Pref {
+    fn key_mut(&mut self, owner: usize) -> &mut Option<Key> {
+        match owner {
+            EFFECT..EFFECT_END => &mut self.effect_keys[owner - EFFECT],
+            _ => &mut self.keys[owner],
+        }
+    }
+    /// Every shortcut that is registered with the system, with its owner.
+    fn owned(&self) -> impl Iterator<Item = (usize, Key)> + '_ {
+        let effects = self.effect_keys.iter().enumerate();
+        self.keys
+            .iter()
+            .enumerate()
+            .chain(effects.map(|(i, k)| (EFFECT + i, k)))
+            .filter_map(|(owner, k)| Some((owner, (*k)?)))
+    }
+    /// Takes the key away from every other shortcut. Returns the previous owner.
+    fn free(&mut self, key: Key) -> Option<usize> {
+        let owner = self.owned().find(|(_, k)| *k == key)?.0;
+        *self.key_mut(owner) = None;
+        Some(owner)
+    }
+    /// Gives the key to one owner only. Returns the previous one.
+    fn assign(&mut self, owner: usize, key: Key) -> Option<usize> {
+        let before = self.free(key);
+        *self.key_mut(owner) = Some(key);
+        before.filter(|&o| o != owner)
+    }
 }
 impl App {
     // RegisterHotKey only reports presses. Poll just the active chords until release.
@@ -141,7 +176,7 @@ impl App {
         let Some(key) = self.p.talk_key() else {
             return;
         };
-        let others = if self.p.shortcuts { &self.p.keys[..] } else { &[] };
+        let others = self.p.owned().filter(|_| self.p.shortcuts).map(|(_, k)| k);
         let down = hotkey::talks(key, others, |vk| GetAsyncKeyState(vk as i32) < 0);
         if self.talk.update(down, Instant::now()) {
             self.sync();
@@ -203,16 +238,17 @@ impl App {
             if let Err(why) = key.check_talk() {
                 return self.try_again(why);
             }
-            let before = (self.p.talk, self.p.ptt, self.p.keys.clone());
-            for k in &mut self.p.keys {
-                *k = k.filter(|k| *k != key);
-            }
+            let before = (self.p.talk, self.p.ptt);
+            let moved = self.p.free(key);
             self.p.talk = Some(key);
             self.p.ptt = true;
             self.capture = None;
             self.shortcuts_apply();
             if self.taken.contains(&TALK) {
-                (self.p.talk, self.p.ptt, self.p.keys) = before;
+                (self.p.talk, self.p.ptt) = before;
+                if let Some(owner) = moved {
+                    *self.p.key_mut(owner) = Some(key);
+                }
                 self.capture = Some(TALK);
                 self.shortcuts_apply();
                 return self.in_use(key);
@@ -258,18 +294,18 @@ impl App {
         for i in 0..self.registered_keys {
             UnregisterHotKey(self.hw, i as i32 + 1);
         }
+        for i in EFFECT..EFFECT_END {
+            UnregisterHotKey(self.hw, i as i32 + 1);
+        }
         self.registered_keys = self.p.keys.len();
-        for i in 0..self.p.keys.len() {
-            let used =
-                owner_slot(i).is_none_or(|slot| self.p.pads.get(slot).is_some_and(Option::is_some));
-            let Some(k) = self.p.keys[i].filter(|_| used) else {
-                continue;
-            };
-            if self.p.shortcuts
-                && self.capture.is_none()
-                && RegisterHotKey(self.hw, i as i32 + 1, k.mods | MOD_NOREPEAT, k.vk) == 0
-            {
-                self.taken.push(i);
+        if self.p.shortcuts && self.capture.is_none() {
+            for (i, k) in self.p.owned() {
+                let used = i >= EFFECT
+                    || owner_slot(i)
+                        .is_none_or(|slot| self.p.pads.get(slot).is_some_and(Option::is_some));
+                if used && RegisterHotKey(self.hw, i as i32 + 1, k.mods | MOD_NOREPEAT, k.vk) == 0 {
+                    self.taken.push(i);
+                }
             }
         }
         self.talk_apply();
@@ -325,6 +361,9 @@ impl App {
         let owner = match id {
             340..=351 => SYSTEM[(id - 340) as usize].0,
             352 => TALK,
+            EFFECT_BIND.. if id < EFFECT_BIND + dsp::NAMES.len() as i32 => {
+                EFFECT + (id - EFFECT_BIND) as usize
+            }
             _ => pad_owner(pad_action(id).unwrap().0),
         };
         self.capture = Some(owner);
@@ -371,9 +410,8 @@ impl App {
             self.talk_capture(Key { mods, vk });
             return true;
         }
-        let before = self.p.keys.clone();
         let msg = if mods == 0 && matches!(vk as u16, VK_DELETE | VK_BACK) {
-            self.p.keys[owner] = None;
+            *self.p.key_mut(owner) = None;
             self.capture = None;
             self.shortcuts_apply();
             localized!(
@@ -395,12 +433,13 @@ impl App {
                 self.try_again("Tombol itu dipakai untuk bicara");
                 return true;
             }
-            let moved = hotkey::assign(&mut self.p.keys, owner, key);
+            let before = (self.p.keys.clone(), self.p.effect_keys.clone());
+            let moved = self.p.assign(owner, key);
             let enabled = std::mem::replace(&mut self.p.shortcuts, true);
             self.capture = None;
             self.shortcuts_apply();
             if self.taken.contains(&owner) {
-                self.p.keys = before;
+                (self.p.keys, self.p.effect_keys) = before;
                 self.p.shortcuts = enabled;
                 self.capture = Some(owner);
                 self.shortcuts_apply();
@@ -460,6 +499,11 @@ impl App {
                 self.sync();
                 return;
             }
+            // The key is for hearing that effect, so it also turns effects on.
+            EFFECT..EFFECT_END => {
+                self.p.enabled = true;
+                400 + (owner - EFFECT) as i32
+            }
             _ => match owner_slot(owner) {
                 Some(i) if i < self.p.pads.len() => pad_id(i, PLAY),
                 _ => return,
@@ -467,7 +511,9 @@ impl App {
         };
         if let Err(e) = self.command(command, None) {
             self.label(100, &self.p.language.error(&e.to_string()));
-        } else if self.p.alert && (STOP + 1..OWNERS).contains(&owner) {
+        } else if self.p.alert
+            && ((STOP + 1..OWNERS).contains(&owner) || (EFFECT..EFFECT_END).contains(&owner))
+        {
             MessageBeep(MB_OK);
         }
     }
@@ -487,6 +533,28 @@ mod tests {
         assert!(!talk.update(true, at(1049)) && talk.open, "pressed again in time");
         assert!(talk.update(false, at(1199)) && !talk.open);
         assert!(!talk.update(false, at(1300)));
+    }
+    #[test]
+    fn one_owner_per_key() {
+        let key = |vk| Key { mods: 0, vk };
+        let mut p = Pref::default();
+        assert_eq!(p.assign(VOICE, key(0x70)), None);
+        assert_eq!(p.assign(EFFECT + 1, key(0x70)), Some(VOICE));
+        assert_eq!(p.assign(EFFECT + 1, key(0x70)), None);
+        assert_eq!(p.assign(EFFECT + 1, key(0x71)), None);
+        assert_eq!(p.owned().collect::<Vec<_>>(), [(EFFECT + 1, key(0x71))]);
+        assert_eq!(p.assign(EFFECT + dsp::CLEAN, key(0x71)), Some(EFFECT + 1));
+        assert_eq!(p.assign(0, key(0x71)), Some(EFFECT + dsp::CLEAN));
+        assert_eq!(p.owned().collect::<Vec<_>>(), [(0, key(0x71))]);
+        assert_eq!((p.free(key(0x71)), p.free(key(0x71))), (Some(0), None));
+    }
+    #[test]
+    fn shortcut_ids_never_overlap() {
+        assert!(pad_owner(MAX_SLOTS) < EFFECT && EFFECT_END <= TALK && TALK < 0xbfff);
+        let names: Vec<_> = (EFFECT..EFFECT_END)
+            .map(|i| owner_name(Language::English, i))
+            .collect();
+        assert_eq!(names, dsp::NAMES);
     }
     #[test]
     fn push_to_talk_opens_mute_but_not_push_to_mute() {
