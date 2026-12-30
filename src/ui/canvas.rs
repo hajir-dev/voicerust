@@ -368,22 +368,19 @@ impl Canvas {
         if a.tab == 60 {
             self.slider(114, "Volume", 623, a.p.mic)
         }
-        if a.holds.bleep || a.muted || a.holds.mute {
-            self.text(
-                if a.holds.bleep {
-                    "BLEEP"
-                } else {
-                    l.t("MUTED", "BISU")
-                },
-                626,
-                604,
-                76,
-                38,
-                14,
-                ACCENT,
-                L,
-            )
-        }
+        let ptt = a.p.talk_key().is_some();
+        let (mark, color) = if a.holds.bleep {
+            ("BLEEP", ACCENT)
+        } else if a.holds.mute || a.muted && !ptt {
+            (l.t("MUTED", "BISU"), ACCENT)
+        } else if a.talk.open && a.live() {
+            (l.t("TALK", "BICARA"), ACCENT)
+        } else if ptt {
+            ("PTT", GREY)
+        } else {
+            ("", GREY)
+        };
+        self.text(mark, 626, 604, 76, 38, 14, color, L);
         self.text(&a.status, 24, 575, 990, 21, 13, GREY, L);
     }
     unsafe fn voice(&mut self, a: &App) {
@@ -476,16 +473,18 @@ impl Canvas {
         };
         self.text(mode, 166, 86, 174, 22, 11, ACCENT, L);
         self.text(dsp::NAMES[i], 165, 105, 226, 44, 29, WHITE, L);
-        let input = if a.live() {
-            l.t("Mic on", "Mikrofon aktif")
+        let input = if let Some(key) = a.p.talk_key().filter(|_| a.live()) {
+            localized!(l, "Hold {} to talk", "Tahan {} untuk bicara", key.name())
+        } else if a.live() {
+            l.t("Mic on", "Mikrofon aktif").into()
         } else if a.waiting() {
-            l.t("Waiting for device", "Menunggu perangkat")
+            l.t("Waiting for device", "Menunggu perangkat").into()
         } else {
-            l.t("Mic off", "Mikrofon mati")
+            l.t("Mic off", "Mikrofon mati").into()
         };
         let detail = match &a.p.adapted {
             Some((name, _)) => format!("{} · {name}", l.t("Local profile", "Profil lokal")),
-            None => input.to_string(),
+            None => input,
         };
         self.text(&detail, 166, 150, 225, 22, 13, GREY, L);
         let fav = a.p.stars[i];
@@ -1104,29 +1103,33 @@ impl Canvas {
             l.t("Activation sound", "Bunyi aktivasi"),
             a.p.alert,
         );
-        for (i, &(owner, name)) in shortcuts::SYSTEM.iter().enumerate() {
-            let y = 119 + i as i32 * 38;
-            self.text(l.t(name, shortcuts::ID_NAMES[i]), 24, y, 345, 32, 14, WHITE, L);
+        let system = shortcuts::SYSTEM.iter().enumerate().map(|(i, &(owner, name))| {
+            (340 + i as i32, owner, l.t(name, shortcuts::ID_NAMES[i]), a.p.keys[owner])
+        });
+        let talk = (352, shortcuts::TALK, shortcuts::talk_name(l), a.p.talk);
+        for (row, (id, owner, name, key)) in std::iter::once(talk).chain(system).enumerate() {
+            let y = 119 + row as i32 * 35;
+            self.text(name, 24, y, 345, 30, 14, WHITE, L);
+            let active = if owner == shortcuts::TALK { a.p.ptt } else { a.p.shortcuts };
             let wait = a.capture == Some(owner);
             let label = if wait {
                 l.t("Press a key…", "Tekan tombol…").to_string()
             } else {
-                a.p.keys[owner]
-                    .map_or_else(|| l.t("Add keybind", "Tambah pintasan").to_string(), |k| k.name())
+                key.map_or_else(|| l.t("Add keybind", "Tambah pintasan").to_string(), |k| k.name())
             };
             self.btn(
-                340 + i as i32,
+                id,
                 &label,
                 377,
                 y,
                 335,
-                32,
+                30,
                 if wait { ACCENT } else { SIDE },
                 if wait {
                     BG
                 } else if a.taken.contains(&owner) {
                     0x7070ff
-                } else if !a.p.shortcuts {
+                } else if !active {
                     GREY
                 } else {
                     WHITE
@@ -1151,13 +1154,14 @@ impl Canvas {
             a.p.ambience,
         );
         self.toggle(334, 762, 227, 232, l.t("Mute", "Bisukan"), a.muted);
+        self.toggle(335, 762, 323, 232, shortcuts::talk_name(l), a.p.talk_key().is_some());
         let help = if MAC {
             l.t("Use Ctrl or Option with another\nkey. F1–F20 and numpad keys also\nwork on their own.\n\nEsc cancels. Delete clears a key.\nHold the key for push actions.","Gunakan Ctrl atau Option bersama\ntombol lain. F1–F20 dan numpad\nbisa digunakan sendiri.\n\nEsc untuk batal. Delete untuk hapus.\nTahan tombol untuk aksi sementara.")
         } else {
-            l.t("Use Ctrl or Alt with another key.\nF1–F24 and numpad keys also\nwork on their own.\n\nEsc cancels. Delete clears a key.\nHold the key for push actions.","Gunakan Ctrl atau Alt bersama\ntombol lain. F1–F24 dan numpad\nbisa digunakan sendiri.\n\nEsc untuk batal. Delete untuk hapus.\nTahan tombol untuk aksi sementara.")
+            l.t("Use Ctrl or Alt with another key.\nF1–F24 and numpad keys also\nwork on their own. Push to talk\naccepts any key.\n\nEsc cancels. Delete clears a key.\nHold the key for push actions.","Gunakan Ctrl atau Alt bersama\ntombol lain. F1–F24 dan numpad\nbisa digunakan sendiri. Tahan untuk\nbicara menerima semua tombol.\n\nEsc untuk batal. Delete untuk hapus.\nTahan tombol untuk aksi sementara.")
         };
         for (i, line) in help.lines().enumerate() {
-            self.text(line, 762, 340 + i as i32 * 23, 232, 23, 13, GREY, L)
+            self.text(line, 762, 380 + i as i32 * 23, 232, 23, 13, GREY, L)
         }
     }
     unsafe fn library(&mut self, a: &App) {

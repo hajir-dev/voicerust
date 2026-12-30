@@ -18,7 +18,18 @@ impl Key {
     /// keys need Ctrl or Alt. Function and numpad keys may stand alone. Cmd alone
     /// is not enough, because every Mac program relies on Cmd+C and the like.
     pub fn check(self) -> Result<Self, &'static str> {
-        let alone = matches!(self.vk, 0x60..=0x6f | 0x70..=0x87);
+        self.allow(matches!(self.vk, 0x60..=0x6f | 0x70..=0x87))
+    }
+    /// Push to talk only looks at its key on Windows. Other programs still get
+    /// it, so any key will do. A Mac has to register it like every other.
+    pub fn check_talk(self) -> Result<Self, &'static str> {
+        if MAC {
+            self.check()
+        } else {
+            self.allow(true)
+        }
+    }
+    fn allow(self, alone: bool) -> Result<Self, &'static str> {
         if self.mods & !MODS != 0 {
             Err("Tombol Windows tidak bisa dipakai")
         } else if !(8..=0xfe).contains(&self.vk) || is_modifier(self.vk) {
@@ -83,6 +94,24 @@ fn system_name(vk: u32) -> String {
         format!("Key {vk}")
     }
 }
+/// Whether the push to talk key is held. Extra keys such as Shift for running are
+/// fine, unless they turn the combination into another shortcut.
+pub fn talks(talk: Key, keys: &[Option<Key>], down: impl Fn(u32) -> bool) -> bool {
+    let held = |mods: u32| {
+        [
+            (MOD_CONTROL, VK_CONTROL),
+            (MOD_ALT, VK_MENU),
+            (MOD_SHIFT, VK_SHIFT),
+            (MOD_WIN, VK_LWIN),
+        ]
+        .iter()
+        .all(|&(bit, vk)| mods & bit == 0 || down(vk.into()))
+    };
+    let longer = |k: &Key| k.vk == talk.vk && k.mods != talk.mods && k.mods & talk.mods == talk.mods;
+    down(talk.vk)
+        && held(talk.mods)
+        && !keys.iter().flatten().any(|k| longer(k) && held(k.mods))
+}
 /// Gives `key` to one owner and removes it from any other. Returns the previous owner.
 pub fn assign(keys: &mut [Option<Key>], owner: usize, key: Key) -> Option<usize> {
     let before = keys.iter().position(|k| *k == Some(key));
@@ -123,6 +152,32 @@ mod tests {
             assert!(k.check().is_ok(), "{k:?}");
         }
         assert_eq!(key(MOD_WIN | MOD_CONTROL, 0x41).check().is_ok(), MAC);
+    }
+    #[test]
+    fn push_to_talk_accepts_plain_keys_on_windows() {
+        for k in [key(0, 0x56), key(0, 0x14), key(MOD_SHIFT, 0x56)] {
+            assert_eq!(k.check_talk().is_ok(), !MAC, "{k:?}");
+        }
+        for k in [key(0, 0x70), key(MOD_CONTROL, 0x56)] {
+            assert!(k.check_talk().is_ok(), "{k:?}");
+        }
+        for k in [key(MOD_ALT, VK_F4 as u32), key(0, VK_SHIFT as u32), key(0, 0)] {
+            assert!(k.check_talk().is_err(), "{k:?}");
+        }
+    }
+    #[test]
+    fn push_to_talk_yields_to_longer_shortcuts() {
+        const V: u32 = 0x56;
+        let (ctrl, alt, shift) = (VK_CONTROL as u32, VK_MENU as u32, VK_SHIFT as u32);
+        let keys = [None, Some(key(MOD_ALT, V)), Some(key(MOD_ALT, 0x51))];
+        let talks = |talk, held: &[u32]| talks(talk, &keys, |vk| held.contains(&vk));
+        assert!(talks(key(0, V), &[V]));
+        assert!(talks(key(0, V), &[V, shift, ctrl]));
+        assert!(!talks(key(0, V), &[V, alt]));
+        assert!(!talks(key(0, V), &[0x51]));
+        assert!(talks(key(MOD_CONTROL, V), &[V, ctrl]));
+        assert!(!talks(key(MOD_CONTROL, V), &[V]));
+        assert!(talks(key(MOD_ALT | MOD_SHIFT, V), &[V, alt, shift]));
     }
     #[test]
     fn names_are_readable() {

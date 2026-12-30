@@ -65,6 +65,9 @@ struct Pref {
     pad_volumes: Vec<usize>,
     library: Option<PathBuf>,
     keys: Vec<Option<crate::hotkey::Key>>,
+    /// The microphone only opens while the `talk` key is held.
+    ptt: bool,
+    talk: Option<crate::hotkey::Key>,
     shortcuts: bool,
     alert: bool,
     ambience: bool,
@@ -97,6 +100,8 @@ impl Default for Pref {
             pad_volumes: vec![100; DEFAULT_SLOTS],
             library: None,
             keys: vec![None; shortcuts::OWNERS],
+            ptt: false,
+            talk: None,
             shortcuts: true,
             alert: true,
             ambience: false,
@@ -104,6 +109,10 @@ impl Default for Pref {
     }
 }
 impl Pref {
+    /// The push to talk key while that mode is on.
+    fn talk_key(&self) -> Option<crate::hotkey::Key> {
+        self.talk.filter(|_| self.ptt)
+    }
     fn eq(&self) -> [usize; 4] {
         self.adapted
             .as_ref()
@@ -143,6 +152,7 @@ fn normalize(mut p: Pref) -> Pref {
     for k in &mut p.keys {
         *k = k.filter(|k| k.check().is_ok());
     }
+    p.talk = p.talk.filter(|k| k.check_talk().is_ok());
     p.stars.resize(dsp::NAMES.len(), false);
     p.tone.truncate(dsp::NAMES.len());
     while p.tone.len() < dsp::NAMES.len() {
@@ -175,6 +185,7 @@ struct App {
     grab: i32,
     wheel: i32,
     holds: shortcuts::Holds,
+    talk: shortcuts::Talk,
     muted: bool,
     capture: Option<usize>,
     taken: Vec<usize>,
@@ -451,9 +462,11 @@ impl App {
         self.controls
             .bypass
             .store(!(self.p.enabled || self.holds.voice), Relaxed);
-        self.controls
-            .muted
-            .store(self.muted || self.holds.mute, Relaxed);
+        let talk = self.p.talk_key().map(|_| self.talk.open);
+        self.controls.muted.store(
+            shortcuts::silenced(self.muted, self.holds.mute, talk),
+            Relaxed,
+        );
         self.controls.bleep.store(self.holds.bleep, Relaxed);
         self.controls.ambience.store(self.p.ambience, Relaxed);
         self.controls.effect.store(self.p.mode, Relaxed);
@@ -572,7 +585,8 @@ impl App {
                 self.update_command(id);
                 return Ok(());
             }
-            331 | 340..=351 => return self.shortcut_command(id),
+            331 | 340..=352 => return self.shortcut_command(id),
+            335 => return self.talk_toggle(),
             600..=607 if self.tab == 64 => {
                 let side = (id - 600) as usize / 4;
                 let index = self.device_page[side] * 4 + (id as usize - 600) % 4;
@@ -1241,6 +1255,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
                             }
                         } else if wp == 2 {
                             s.release_keys()
+                        } else if wp == 4 {
+                            s.talk_poll()
                         } else {
                             s.timer()
                         }
@@ -1453,6 +1469,19 @@ pub unsafe fn run() {
     });
 }
 #[test]
+fn push_to_talk_is_opt_in_and_keeps_its_key() {
+    let key = |vk| Some(crate::hotkey::Key { mods: 0, vk });
+    let mut p = normalize(serde_json::from_str(r#"{"revision":2}"#).unwrap());
+    assert!(!p.ptt && p.talk_key().is_none());
+    p.talk = key(0x74);
+    assert_eq!(p.talk_key(), None);
+    p.ptt = true;
+    let mut p = normalize(serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap());
+    assert_eq!(p.talk_key(), key(0x74));
+    p.talk = key(0);
+    assert_eq!(normalize(p).talk_key(), None);
+}
+#[test]
 fn migration_v03() {
     let p=normalize(serde_json::from_str(r#"{"stars":[false,true,false,false,false,false],"tone":[[22,40,60,100],[50,50,50,100],[50,50,50,100],[50,50,50,100],[50,50,50,100],[50,50,50,100]],"mic":20}"#).unwrap());
     assert_eq!(p.mic, 20);
@@ -1547,7 +1576,7 @@ fn scroll_and_settings_hit_targets() {
         app.tab = 63;
         app.paint(dc);
         DeleteDC(dc);
-        for id in 340..=351 {
+        for id in 340..=352 {
             assert!(app
                 .hits
                 .iter()

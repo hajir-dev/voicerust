@@ -160,6 +160,7 @@ impl Pref {
             self.keys[shortcuts::pad_owner(i)] = next.keys.get(i).copied().flatten().filter(|k| {
                 k.check().is_ok()
                     && !self.keys[shortcuts::STOP..shortcuts::OWNERS].contains(&Some(*k))
+                    && self.talk != Some(*k)
             });
         }
     }
@@ -330,6 +331,7 @@ impl Language {
             "sama dengan Output" => "same as output",
             "Tombol Windows tidak bisa dipakai" => "The Windows key is unavailable",
             "Tombol itu tidak bisa dipakai" => "Unsupported key",
+            "Tombol itu dipakai untuk bicara" => "Push to talk uses that key",
             "Tambahkan Ctrl atau Alt, atau pakai F1–F24 dan numpad" => {
                 "Add Ctrl or Alt, or use F1–F24 or the numpad"
             }

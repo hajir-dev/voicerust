@@ -1,5 +1,6 @@
 use super::*;
 use crate::hotkey::{self, Key};
+use std::time::{Duration, Instant};
 // Preserve the original stop binding immediately after the soundboard slots.
 pub(super) const STOP: usize = 24;
 const VOICE: usize = STOP + 1;
@@ -28,6 +29,33 @@ pub(super) const SYSTEM: [(usize, &str); 12] = [
     (BLEEP, "Push to Bleep out"),
     (STOP, "Stop all sounds"),
 ];
+/// Push to talk has its own place in the settings, because `keys` is stored by
+/// position. This is also the largest id that Windows allows for a hot key.
+pub(super) const TALK: usize = 0xbffe;
+/// Keeps the end of the last word after the key is released.
+const TAIL: Duration = Duration::from_millis(150);
+#[derive(Default)]
+pub(super) struct Talk {
+    pub open: bool,
+    last: Option<Instant>,
+}
+impl Talk {
+    /// Returns true when the microphone has to open or close.
+    fn update(&mut self, down: bool, now: Instant) -> bool {
+        if down {
+            self.last = Some(now)
+        }
+        let open = self
+            .last
+            .is_some_and(|t| now.saturating_duration_since(t) < TAIL);
+        std::mem::replace(&mut self.open, open) != open
+    }
+}
+/// `talk` is None without push to talk, otherwise whether its key is held. The key
+/// also speaks through Mute, but never through Push to Mute.
+pub(super) fn silenced(muted: bool, push_mute: bool, talk: Option<bool>) -> bool {
+    push_mute || talk.map_or(muted, |open| !open)
+}
 #[derive(Default, PartialEq)]
 pub(super) struct Holds {
     pub voice: bool,
@@ -63,7 +91,13 @@ fn owner_slot(owner: usize) -> Option<usize> {
         _ => None,
     }
 }
+pub(super) fn talk_name(lang: Language) -> &'static str {
+    lang.t("Push to talk", "Tahan untuk bicara")
+}
 fn owner_name(lang: Language, i: usize) -> String {
+    if i == TALK {
+        return talk_name(lang).into();
+    }
     SYSTEM.iter().find(|(owner, _)| *owner == i).map_or_else(
         || format!("Slot {}", owner_slot(i).unwrap() + 1),
         |(_, name)| {
@@ -102,6 +136,117 @@ impl App {
             self.sync();
         }
     }
+    /// Looks at one key only and never sees what else is typed.
+    pub(super) unsafe fn talk_poll(&mut self) {
+        let Some(key) = self.p.talk_key() else {
+            return;
+        };
+        let others = if self.p.shortcuts { &self.p.keys[..] } else { &[] };
+        let down = hotkey::talks(key, others, |vk| GetAsyncKeyState(vk as i32) < 0);
+        if self.talk.update(down, Instant::now()) {
+            self.sync();
+        }
+    }
+    /// Push to talk also works while the other shortcuts are off. Otherwise that
+    /// switch would leave a microphone that never opens.
+    unsafe fn talk_apply(&mut self) {
+        self.talk = Talk::default();
+        KillTimer(self.hw, 4);
+        #[cfg(target_os = "macos")]
+        UnregisterHotKey(self.hw, TALK as i32 + 1);
+        if let Some(_key) = self.p.talk_key().filter(|_| self.capture.is_none()) {
+            #[cfg(target_os = "macos")]
+            if RegisterHotKey(self.hw, TALK as i32 + 1, _key.mods | MOD_NOREPEAT, _key.vk) == 0 {
+                self.taken.push(TALK);
+            }
+            SetTimer(self.hw, 4, 15, None);
+        }
+        self.sync();
+    }
+    pub(super) unsafe fn talk_toggle(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.p.talk.is_none() {
+            // Without a key the microphone could never open.
+            return self.shortcut_command(352);
+        }
+        self.p.ptt ^= true;
+        self.shortcuts_apply();
+        self.talk_label();
+        self.save()?;
+        Ok(())
+    }
+    unsafe fn talk_label(&mut self) {
+        let l = self.p.language;
+        let msg = match self.p.talk_key() {
+            Some(k) => localized!(
+                l,
+                "Push to talk on   •   Hold {} to speak",
+                "Tahan untuk bicara aktif   •   Tahan {} saat berbicara",
+                k.name()
+            ),
+            None if self.muted => l
+                .t("Push to talk off. You are muted.", "Tahan untuk bicara nonaktif. Mikrofon dibisukan.")
+                .into(),
+            None => l
+                .t(
+                    "Push to talk off. The microphone stays open while it is on.",
+                    "Tahan untuk bicara nonaktif. Mikrofon terbuka terus selama menyala.",
+                )
+                .into(),
+        };
+        self.label(100, &msg);
+    }
+    unsafe fn talk_capture(&mut self, key: Key) {
+        if key.mods == 0 && matches!(key.vk as u16, VK_DELETE | VK_BACK) {
+            self.p.talk = None;
+            self.p.ptt = false;
+        } else {
+            if let Err(why) = key.check_talk() {
+                return self.try_again(why);
+            }
+            let before = (self.p.talk, self.p.ptt, self.p.keys.clone());
+            for k in &mut self.p.keys {
+                *k = k.filter(|k| *k != key);
+            }
+            self.p.talk = Some(key);
+            self.p.ptt = true;
+            self.capture = None;
+            self.shortcuts_apply();
+            if self.taken.contains(&TALK) {
+                (self.p.talk, self.p.ptt, self.p.keys) = before;
+                self.capture = Some(TALK);
+                self.shortcuts_apply();
+                return self.in_use(key);
+            }
+        }
+        self.capture = None;
+        self.shortcuts_apply();
+        self.talk_label();
+        if let Err(e) = self.save() {
+            self.label(100, &self.p.language.error(&e.to_string()));
+        }
+    }
+    unsafe fn try_again(&mut self, why: &str) {
+        let why = self.p.language.message(why);
+        self.label(
+            100,
+            &localized!(
+                self.p.language,
+                "{why}. Try again or press Esc.",
+                "{why}. Coba lagi atau tekan Esc."
+            ),
+        );
+    }
+    unsafe fn in_use(&mut self, key: Key) {
+        self.label(
+            100,
+            &localized!(
+                self.p.language,
+                "{} is in use by another app. Try another key.",
+                "{} dipakai aplikasi lain. Coba yang lain.",
+                key.name()
+            ),
+        );
+    }
     /// Empty slots release their key so other programs can use it.
     pub(super) unsafe fn shortcuts_apply(&mut self) {
         if self.holds != Holds::default() {
@@ -127,6 +272,7 @@ impl App {
                 self.taken.push(i);
             }
         }
+        self.talk_apply();
     }
     pub(super) unsafe fn shortcuts_init(&mut self) {
         self.shortcuts_apply();
@@ -178,6 +324,7 @@ impl App {
         }
         let owner = match id {
             340..=351 => SYSTEM[(id - 340) as usize].0,
+            352 => TALK,
             _ => pad_owner(pad_action(id).unwrap().0),
         };
         self.capture = Some(owner);
@@ -220,6 +367,10 @@ impl App {
             self.shortcut_cancel();
             return true;
         }
+        if owner == TALK {
+            self.talk_capture(Key { mods, vk });
+            return true;
+        }
         let before = self.p.keys.clone();
         let msg = if mods == 0 && matches!(vk as u16, VK_DELETE | VK_BACK) {
             self.p.keys[owner] = None;
@@ -235,18 +386,15 @@ impl App {
             let key = match (Key { mods, vk }).check() {
                 Ok(k) => k,
                 Err(why) => {
-                    let why = self.p.language.message(why);
-                    self.label(
-                        100,
-                        &localized!(
-                            self.p.language,
-                            "{why}. Try again or press Esc.",
-                            "{why}. Coba lagi atau tekan Esc."
-                        ),
-                    );
+                    self.try_again(why);
                     return true;
                 }
             };
+            // Taking it away would open the microphone without a warning.
+            if self.p.talk == Some(key) {
+                self.try_again("Tombol itu dipakai untuk bicara");
+                return true;
+            }
             let moved = hotkey::assign(&mut self.p.keys, owner, key);
             let enabled = std::mem::replace(&mut self.p.shortcuts, true);
             self.capture = None;
@@ -256,15 +404,7 @@ impl App {
                 self.p.shortcuts = enabled;
                 self.capture = Some(owner);
                 self.shortcuts_apply();
-                self.label(
-                    100,
-                    &localized!(
-                        self.p.language,
-                        "{} is in use by another app. Try another key.",
-                        "{} dipakai aplikasi lain. Coba yang lain.",
-                        key.name()
-                    ),
-                );
+                self.in_use(key);
                 return true;
             }
             match moved {
@@ -330,5 +470,29 @@ impl App {
         } else if self.p.alert && (STOP + 1..OWNERS).contains(&owner) {
             MessageBeep(MB_OK);
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn push_to_talk_keeps_the_last_word() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut talk = Talk::default();
+        assert!(!talk.update(false, at(0)) && !talk.open);
+        assert!(talk.update(true, at(15)) && talk.open);
+        assert!(!talk.update(true, at(900)) && talk.open);
+        assert!(!talk.update(false, at(1049)) && talk.open);
+        assert!(!talk.update(true, at(1049)) && talk.open, "pressed again in time");
+        assert!(talk.update(false, at(1199)) && !talk.open);
+        assert!(!talk.update(false, at(1300)));
+    }
+    #[test]
+    fn push_to_talk_opens_mute_but_not_push_to_mute() {
+        assert!(!silenced(false, false, None) && silenced(true, false, None));
+        assert!(silenced(false, false, Some(false)), "closed until the key is held");
+        assert!(!silenced(false, false, Some(true)) && !silenced(true, false, Some(true)));
+        assert!(silenced(false, true, Some(true)) && silenced(false, true, None));
     }
 }
