@@ -195,9 +195,7 @@ impl App {
             }
             135 => {
                 if let Some(c) = l.clip().cloned() {
-                    let (vol, own) = self.levels(None);
-                    self.play_clip(&c.path, true, vol, own)?;
-                    self.active = Some(PREVIEW);
+                    self.play_clip(&c.path, None)?;
                     self.label(100, "");
                 }
             }

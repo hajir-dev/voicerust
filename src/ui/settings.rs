@@ -305,7 +305,6 @@ impl App {
             if let Some(audio) = &mut self.audio {
                 audio.stop()
             }
-            self.active = None;
             self.last_clip = None;
             if delete {
                 self.p.delete_board()

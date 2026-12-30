@@ -666,7 +666,7 @@ impl Canvas {
             if y + 145 <= TRACK_TOP || y >= TRACK_TOP + VIEW {
                 continue;
             }
-            let active = a.active == Some(k);
+            let active = a.audio.as_ref().is_some_and(|p| p.sounding(Some(k)));
             let name = path
                 .as_ref()
                 .and_then(|p| p.file_stem())
@@ -876,7 +876,8 @@ impl Canvas {
         }
         self.block(762, 313, 232, 1, LINE, 0);
         self.slider(115, l.t("Profile volume", "Volume profil"), 329, a.p.sound);
-        let running = a.active.is_some() && !a.audio.as_ref().is_some_and(Audio::paused);
+        let playing = a.playing();
+        let running = playing && !a.audio.as_ref().is_some_and(Audio::paused);
         self.block(762, 390, 110, 40, BURGUNDY, 16);
         self.text(
             if running { "\u{e769}" } else { "\u{e768}" },
@@ -890,7 +891,7 @@ impl Canvas {
         );
         self.hit(36, 762, 390, 110, 40);
         self.block(884, 390, 110, 40, LINE, 16);
-        self.block(932, 403, 14, 14, if a.active.is_some() { WHITE } else { GREY }, 4);
+        self.block(932, 403, 14, 14, if playing { WHITE } else { GREY }, 4);
         self.hit(35, 884, 390, 110, 40);
         self.toggle(
             331,
@@ -900,6 +901,7 @@ impl Canvas {
             l.t("Global shortcuts", "Pintasan global"),
             a.p.shortcuts,
         );
+        self.toggle(336, 762, 510, 232, l.t("Overlap clips", "Tumpuk klip"), a.p.overlap);
     }
     unsafe fn settings(&mut self, a: &App) {
         let l = a.p.language;

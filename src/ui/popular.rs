@@ -210,7 +210,6 @@ impl App {
                 if let Some(audio) = &mut self.audio {
                     audio.stop();
                 }
-                self.active = None;
                 self.open_pack(index);
                 if let Err(e) = self.save() {
                     self.label(100, &e.to_string());
@@ -268,7 +267,7 @@ impl App {
             && self.editing.is_none()
             && !self.confirming_delete
             && self.board_cursor.is_none()
-            && self.active.is_none()
+            && !self.playing()
             && self.drag == 0
             && self.capture.is_none()
             && self.p.board_index != target

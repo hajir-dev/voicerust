@@ -17,7 +17,7 @@ mod tray;
 #[cfg_attr(target_os = "macos", path = "mac/startup.rs")]
 mod startup;
 use crate::{
-    audio::{self, Audio, Controls, Fault},
+    audio::{self, Audio, Controls, Fault, Play},
     dsp,
     recovery::{Retry, Step},
     win32::*,
@@ -72,6 +72,8 @@ struct Pref {
     shortcuts: bool,
     alert: bool,
     ambience: bool,
+    /// Clips play together instead of replacing each other.
+    overlap: bool,
 }
 impl Default for Pref {
     fn default() -> Self {
@@ -107,6 +109,7 @@ impl Default for Pref {
             shortcuts: true,
             alert: true,
             ambience: false,
+            overlap: false,
         }
     }
 }
@@ -211,7 +214,6 @@ struct App {
     /// Outputs a person can listen to, without virtual cables.
     ears: Vec<String>,
     clips: crate::clips::Clips,
-    active: Option<usize>,
     last_clip: Option<usize>,
     font: HFONT,
     tab: i32,
@@ -273,8 +275,6 @@ impl App {
     }
 }
 const TRACK_TOP: i32 = 122;
-// Marks a library preview, which belongs to no slot.
-const PREVIEW: usize = usize::MAX;
 const WHITE: u32 = 0xffffff;
 #[cfg(target_os = "macos")]
 unsafe fn picker(_: HWND) -> Option<PathBuf> {
@@ -302,6 +302,9 @@ impl App {
     }
     fn live(&self) -> bool {
         self.audio.as_ref().is_some_and(Audio::live)
+    }
+    fn playing(&self) -> bool {
+        self.audio.as_ref().is_some_and(Audio::playing)
     }
     /// The microphone is off, but turns on again when its device returns.
     fn waiting(&self) -> bool {
@@ -380,7 +383,6 @@ impl App {
         self.p.monitor = plan.monitor;
         self.audio = None;
         self.retry = None;
-        self.active = None;
         self.wake = true;
         self.p.cable_ready = true;
         self.naming = Some(crate::micname::start(false));
@@ -433,11 +435,8 @@ impl App {
     }
     unsafe fn show_tab(&mut self, id: i32) {
         if self.tab != id {
-            if self.active == Some(PREVIEW) {
-                if let Some(a) = self.audio.as_mut() {
-                    a.stop();
-                }
-                self.active = None
+            if let Some(a) = self.audio.as_mut().filter(|a| a.sounding(None)) {
+                a.stop();
             }
         }
         self.editing = None;
@@ -480,8 +479,7 @@ impl App {
         self.controls.hear.store(self.p.hear, Relaxed);
         self.controls.monitor.store(self.p.monitor_volume, Relaxed);
         if let Some(a) = &self.audio {
-            let (clip, own) = self.levels(self.active);
-            a.volume(clip, own)
+            a.volumes(|slot| self.levels(slot))
         }
         InvalidateRect(self.hw, null(), 0);
     }
@@ -561,20 +559,31 @@ impl App {
             named
         }
     }
+    /// Without a slot it is a preview, which only the user hears.
     fn play_clip(
         &mut self,
         path: &std::path::Path,
-        preview: bool,
-        vol: f32,
-        own: usize,
+        slot: Option<usize>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let cable = self.has_cable();
         let local = self.clip_output(audio::default_name(false));
-        if cable && preview && local.is_none() {
+        if cable && slot.is_none() && local.is_none() {
             return Err(self.p.language.t("Select a local output first.", "Pilih keluaran lokal dahulu.").into());
         }
         let decoded = self.clips.get(path);
-        self.engine()?.play(path, decoded, preview, vol, own, local.as_deref())
+        let overlap = self.p.overlap;
+        self.engine()?;
+        let mut audio = self.audio.take().unwrap();
+        let clip = Play {
+            slot,
+            path,
+            decoded,
+            overlap,
+            local: local.as_deref(),
+        };
+        let played = audio.play(clip, |slot| self.levels(slot));
+        self.audio = Some(audio);
+        played
     }
     unsafe fn command(
         &mut self,
@@ -624,7 +633,6 @@ impl App {
                 self.wake = self.live() || self.waiting();
                 self.retry = None;
                 self.audio = None;
-                self.active = None;
             }
             608..=611 if self.tab == 64 => {
                 let side = (id - 608) as usize / 2;
@@ -681,7 +689,6 @@ impl App {
                         self.wake = self.live() || self.waiting();
                         self.retry = None;
                         self.audio = None;
-                        self.active = None;
                         self.devices();
                     } else {
                         self.p.hear = id == 503 || !self.p.hear;
@@ -692,6 +699,7 @@ impl App {
             332 => self.p.alert ^= true,
             333 => self.p.ambience ^= true,
             334 => self.muted ^= true,
+            336 => self.p.overlap ^= true,
             80 => self.alpha = !self.alpha,
             81 => self.only = !self.only,
             83 => self.p.stars[self.p.mode] ^= true,
@@ -767,9 +775,8 @@ impl App {
                     return self.shortcut_command(id);
                 }
                 if op == CLEAR || picked.is_some() {
-                    if self.active == Some(i) {
-                        self.audio.as_mut().unwrap().stop();
-                        self.active = None;
+                    if let Some(a) = self.audio.as_mut() {
+                        a.stop_slot(i);
                     }
                     if picked.is_none() {
                         self.p.pad_volumes[i] = 100;
@@ -783,9 +790,7 @@ impl App {
                         .into()
                 } else if op == PLAY {
                     if let Some(p) = self.p.pads[i].clone() {
-                        let (vol, own) = self.levels(Some(i));
-                        self.play_clip(&p, false, vol, own)?;
-                        self.active = Some(i);
+                        self.play_clip(&p, Some(i))?;
                         self.last_clip = Some(i);
                     }
                 }
@@ -810,7 +815,6 @@ impl App {
                 if let Some(a) = self.audio.as_mut() {
                     a.stop()
                 }
-                self.active = None;
             }
             132..=147 => return self.library_command(id, picked),
             73 => {
@@ -837,10 +841,7 @@ impl App {
         let route = audio.route();
         match fault {
             Fault::Mic => audio.stop_mic(),
-            Fault::Main => {
-                self.audio = None;
-                self.active = None;
-            }
+            Fault::Main => self.audio = None,
             Fault::Monitor => audio.drop_monitor(),
         }
         let l = self.p.language;
@@ -1012,16 +1013,17 @@ impl App {
             self.lose(Fault::Mic);
         }
         self.recover();
-        if let Some(a) = &self.audio {
-            if !a.playing() {
-                let live = a.live();
-                if self.active.take().is_some() {
-                    self.sync();
+        if let Some(a) = self.audio.as_mut() {
+            let ended = a.sweep();
+            let (idle, live) = (!a.playing(), a.live());
+            if ended {
+                self.sync();
+                if idle {
                     self.label(100, "");
                 }
-                if !live {
-                    self.audio = None;
-                }
+            }
+            if idle && !live {
+                self.audio = None;
             }
         }
     }
@@ -1691,7 +1693,7 @@ fn clip_gain_combines_with_profile_and_does_not_affect_preview() {
     app.outputs
         .push("CABLE Input (VB-Audio Virtual Cable)".into());
     assert_eq!(app.levels(Some(0)), (15., 50));
-    assert_eq!(app.levels(Some(PREVIEW)), (60., 50));
+    assert_eq!(app.levels(None), (60., 50));
 }
 
 #[test]
@@ -1744,7 +1746,8 @@ fn local_output_preview() {
     assert!(!crate::devices::is_virtual(&default));
     let file = PathBuf::from(std::env::var_os("VOICERUST_PREVIEW_FILE").unwrap());
     println!("Local preview on {default}, monitor {:?}", app.p.monitor);
-    app.play_clip(&file, true, 15., 100).unwrap();
+    app.p.sound = 15;
+    app.play_clip(&file, None).unwrap();
     assert!(app.audio.as_ref().unwrap().playing());
     std::thread::sleep(std::time::Duration::from_millis(1300));
 }

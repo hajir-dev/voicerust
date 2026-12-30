@@ -2,10 +2,14 @@ use crate::{
     clips::Clip,
     dsp::Fx,
     flow::Flow,
+    limiter::Limiter,
     recovery::{Beat, Route},
 };
 use cpal::{traits::*, Device, SampleFormat};
-use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
+use rodio::{
+    dynamic_mixer::{mixer, DynamicMixerController},
+    Decoder, OutputStream, OutputStreamHandle, Sink, Source,
+};
 use std::{
     fs::File,
     io::BufReader,
@@ -75,7 +79,8 @@ impl Source for Pulse {
     }
 }
 struct Output {
-    handle: OutputStreamHandle,
+    /// Everything on this device meets here, in front of its limiter.
+    mixer: Arc<DynamicMixerController<f32>>,
     beat: Beat,
     /// The real name, also when the system default was requested.
     name: String,
@@ -84,15 +89,52 @@ struct Output {
 impl Output {
     fn open(d: &Device) -> Result<Self> {
         let (stream, handle) = open_output(d)?;
+        // The format of the device, so nothing is converted twice.
+        let (channels, rate) = d
+            .default_output_config()
+            .map_or((2, 48000), |c| (c.channels(), c.sample_rate().0));
+        let (mixer, sum) = mixer(channels, rate);
         let beat = Beat::default();
-        handle.play_raw(Pulse(beat.count.clone()))?;
+        // Also keeps the mixer alive, which ends without any source.
+        mixer.add(Pulse(beat.count.clone()));
+        handle.play_raw(Limiter::new(sum))?;
         Ok(Self {
-            handle,
+            mixer,
             beat,
             name: d.name()?,
             _stream: stream,
         })
     }
+}
+impl Output {
+    fn sink(&self) -> Sink {
+        let (sink, queue) = Sink::new_idle();
+        self.mixer.add(queue);
+        sink
+    }
+}
+/// More would only be noise. The oldest clip makes room.
+const MAX_SOUNDS: usize = 16;
+struct Sound {
+    /// None is a preview from the library.
+    slot: Option<usize>,
+    /// True marks the one on the monitor.
+    sinks: Vec<(Sink, bool)>,
+}
+impl Sound {
+    fn running(&self) -> bool {
+        self.sinks.iter().any(|(s, _)| !s.empty())
+    }
+}
+pub struct Play<'a> {
+    pub slot: Option<usize>,
+    pub path: &'a Path,
+    /// Without it the clip plays from its file.
+    pub decoded: Option<Clip>,
+    /// Lets other clips go on.
+    pub overlap: bool,
+    /// Another output for the user to hear clips on.
+    pub local: Option<&'a str>,
 }
 struct Mic {
     beat: Beat,
@@ -288,8 +330,8 @@ impl Source for Voice {
 }
 pub struct Audio {
     mic: Option<Mic>,
-    /// Sinks of the current clip. True marks the one on the monitor.
-    clip: Vec<(Sink, bool)>,
+    /// The oldest comes first.
+    sounds: Vec<Sound>,
     out: Output,
     monitor: Option<Output>,
     // The soundboard can follow the system without moving the live microphone.
@@ -324,7 +366,7 @@ impl Audio {
         });
         Ok(Self {
             mic: None,
-            clip: vec![],
+            sounds: vec![],
             out,
             monitor,
             clip_output: None,
@@ -360,7 +402,7 @@ impl Audio {
         // The next clip opens this one again, so nobody has to wait for it.
         if self.clip_output.as_mut().is_some_and(|o| o.beat.stopped()) {
             self.clip_output = None;
-            self.clip.retain(|(_, ears)| !ears);
+            self.drop_ears();
         }
         if main {
             Some(Fault::Main)
@@ -374,7 +416,7 @@ impl Audio {
     pub fn drop_monitor(&mut self) {
         self.monitor = None;
         if self.clip_output.is_none() {
-            self.clip.retain(|(_, ears)| !ears);
+            self.drop_ears();
         }
     }
     pub fn start(&mut self, name: &str, ctrl: Arc<Controls>) -> Result<()> {
@@ -427,12 +469,12 @@ impl Audio {
             SampleFormat::U16 => capture!(u16),
             _ => return Err("Format mikrofon tidak didukung".into()),
         };
-        let sink = Sink::try_new(&self.out.handle)?;
+        let sink = self.out.sink();
         let mut sinks = vec![];
         let mut copy = None;
-        if let Some(Output { handle, .. }) = &self.monitor {
+        if let Some(monitor) = &self.monitor {
             let (tx, rx) = rtrb::RingBuffer::new(self.rate as usize / 4);
-            let tap = Sink::try_new(handle)?;
+            let tap = monitor.sink();
             tap.append(Tap {
                 flow: Flow::new(rx, self.rate, self.rate),
                 ctrl: ctrl.clone(),
@@ -460,49 +502,81 @@ impl Audio {
         });
         Ok(())
     }
-    /// A preview stays on the monitor when there is one, so callers do not hear it.
-    /// Without a decoded clip it plays from the file.
-    pub fn play(&mut self, path: &Path, decoded: Option<Clip>, preview: bool, vol: f32, monitor: usize, local: Option<&str>) -> Result<()> {
-        let extra = local.filter(|n| Some(*n) != self.monitor.as_ref().map(|m| m.name.as_str()));
-        if let Some(name) = extra {
-            if !self.clip_output.as_ref().is_some_and(|o| o.name == name) {
-                self.clip_output = Some(Output::open(&device(false, name)?)?);
-            }
-        } else {
-            self.clip_output = None;
+    /// Moves local clips to another output. Those on the old one stop there,
+    /// because without its output a clip would never end.
+    fn set_clip_output(&mut self, name: Option<&str>) -> Result<()> {
+        if self.clip_output.as_ref().map(|o| o.name.as_str()) == name {
+            return Ok(());
         }
-        let ears = self.clip_output.as_ref().or(self.monitor.as_ref()).map(|o| &o.handle);
-        let mut clip = vec![];
-        for (handle, side) in [(Some(&self.out.handle), false), (ears, true)] {
-            let Some(handle) = handle else { continue };
+        let new = match name {
+            Some(name) => Some(Output::open(&device(false, name)?)?),
+            None => None,
+        };
+        if std::mem::replace(&mut self.clip_output, new).is_some() {
+            self.drop_ears();
+        }
+        Ok(())
+    }
+    fn drop_ears(&mut self) {
+        for sound in &mut self.sounds {
+            sound.sinks.retain(|(_, ears)| !ears);
+        }
+    }
+    /// `level` gives the volume of a slot and the share of it on the monitor.
+    pub fn play(&mut self, clip: Play, level: impl Fn(Option<usize>) -> (f32, usize)) -> Result<()> {
+        let monitor = self.monitor.as_ref().map(|m| m.name.as_str());
+        let local = clip.local.filter(|n| Some(*n) != monitor);
+        self.set_clip_output(local)?;
+        let ears = self.clip_output.as_ref().or(self.monitor.as_ref());
+        // A preview stays on the monitor when there is one, so callers do not
+        // hear it.
+        let preview = clip.slot.is_none();
+        let mut sinks = vec![];
+        for (output, side) in [(Some(&self.out), false), (ears, true)] {
+            let Some(output) = output else { continue };
             if preview && !side && ears.is_some() {
                 continue;
             }
-            let sink = Sink::try_new(handle)?;
+            let sink = output.sink();
             sink.pause();
-            match &decoded {
+            match &clip.decoded {
                 Some(clip) => sink.append(clip.clone()),
-                None => sink.append(Decoder::new(BufReader::new(File::open(path)?))?),
+                None => sink.append(Decoder::new(BufReader::new(File::open(clip.path)?))?),
             }
-            clip.push((sink, side));
+            sinks.push((sink, side));
         }
-        self.clip = clip;
-        self.volume(vol, monitor);
-        self.clip.iter().for_each(|(s, _)| s.play());
+        if preview || !clip.overlap {
+            self.sounds.clear();
+        }
+        self.sounds.retain(|s| s.slot.is_some());
+        if self.sounds.len() >= MAX_SOUNDS {
+            self.sounds.remove(0);
+        }
+        self.sounds.push(Sound {
+            slot: clip.slot,
+            sinks,
+        });
+        self.volumes(level);
+        self.sounds.last().unwrap().sinks.iter().for_each(|(s, _)| s.play());
         Ok(())
     }
-    pub fn volume(&self, v: f32, monitor: usize) {
-        for (s, side) in &self.clip {
-            let own = if *side { monitor as f32 / 100. } else { 1. };
-            s.set_volume(v / 100. * own)
+    pub fn volumes(&self, level: impl Fn(Option<usize>) -> (f32, usize)) {
+        for sound in &self.sounds {
+            let (volume, monitor) = level(sound.slot);
+            for (sink, side) in &sound.sinks {
+                let own = if *side { monitor as f32 / 100. } else { 1. };
+                sink.set_volume(volume / 100. * own)
+            }
         }
     }
     pub fn paused(&self) -> bool {
-        self.clip.first().is_some_and(|(s, _)| s.is_paused())
+        let mut all = self.sounds.iter().flat_map(|s| &s.sinks).peekable();
+        all.peek().is_some() && all.all(|(s, _)| s.is_paused())
     }
+    /// Pauses everything, or resumes everything once all of it is paused.
     pub fn toggle_pause(&self) {
         let resume = self.paused();
-        for (sink, _) in &self.clip {
+        for (sink, _) in self.sounds.iter().flat_map(|s| &s.sinks) {
             if resume {
                 sink.play()
             } else {
@@ -511,10 +585,23 @@ impl Audio {
         }
     }
     pub fn stop(&mut self) {
-        self.clip.clear()
+        self.sounds.clear()
+    }
+    pub fn stop_slot(&mut self, slot: usize) {
+        self.sounds.retain(|s| s.slot != Some(slot))
+    }
+    /// Forgets clips that ended. Returns true when there were any.
+    pub fn sweep(&mut self) -> bool {
+        let before = self.sounds.len();
+        self.sounds.retain(Sound::running);
+        self.sounds.len() != before
     }
     pub fn playing(&self) -> bool {
-        self.clip.iter().any(|(s, _)| !s.empty())
+        self.sounds.iter().any(Sound::running)
+    }
+    /// None asks for the library preview.
+    pub fn sounding(&self, slot: Option<usize>) -> bool {
+        self.sounds.iter().any(|s| s.slot == slot && s.running())
     }
 }
 
@@ -646,24 +733,58 @@ mod tests {
         println!("{main} + {other}");
         let mut a = Audio::open(&main, Some(&other)).unwrap();
         assert_eq!(a.note, None);
-        a.play(&file, None, false, 50., 50, None).unwrap();
-        assert_eq!(a.clip.len(), 2);
+        let clip = |slot, overlap| Play {
+            slot,
+            path: &file,
+            decoded: None,
+            overlap,
+            local: None,
+        };
+        let level = |_: Option<usize>| (50., 50);
+        a.play(clip(Some(0), false), level).unwrap();
+        assert_eq!(a.sounds[0].sinks.len(), 2);
         std::thread::sleep(std::time::Duration::from_millis(1200));
-        for (s, side) in &a.clip {
+        for (s, side) in &a.sounds[0].sinks {
             assert!(s.empty(), "monitor {side} did not play");
         }
-        a.play(&file, None, true, 50., 50, None).unwrap();
+        assert!(!a.playing() && a.sweep() && !a.sweep());
+        // One after the other, then together.
+        a.play(clip(Some(0), false), level).unwrap();
+        a.play(clip(Some(1), false), level).unwrap();
+        assert!(!a.sounding(Some(0)) && a.sounding(Some(1)));
+        a.play(clip(Some(2), true), level).unwrap();
+        a.play(clip(Some(2), true), level).unwrap();
+        assert!(a.sounding(Some(1)) && a.sounding(Some(2)) && a.sounds.len() == 3);
+        a.volumes(|slot| (slot.unwrap() as f32 * 10., 50));
+        let volume = |a: &Audio, i: usize| [0, 1].map(|n| a.sounds[i].sinks[n].0.volume());
+        assert_eq!((volume(&a, 0), volume(&a, 1)), ([0.1, 0.05], [0.2, 0.1]));
+        a.toggle_pause();
+        assert!(a.paused());
+        a.play(clip(Some(3), true), level).unwrap();
+        assert!(!a.paused(), "a new clip plays next to paused ones");
+        a.toggle_pause();
+        assert!(a.paused());
+        a.toggle_pause();
+        a.stop_slot(2);
+        assert!(!a.sounding(Some(2)) && a.sounding(Some(1)) && a.sounding(Some(3)));
+        for i in 0..20 {
+            a.play(clip(Some(i), true), level).unwrap();
+        }
+        assert!(a.sounds.len() == MAX_SOUNDS && !a.sounding(Some(3)) && a.sounding(Some(4)));
+        a.play(clip(None, true), level).unwrap();
         assert!(
-            a.clip.len() == 1 && a.clip[0].1,
+            a.sounds.len() == 1 && a.sounds[0].sinks.len() == 1 && a.sounds[0].sinks[0].1,
             "preview leaked to the main output"
         );
+        a.play(clip(Some(0), true), level).unwrap();
+        assert!(!a.sounding(None) && a.sounds.len() == 1);
         for _ in 0..8 {
             std::thread::sleep(std::time::Duration::from_millis(300));
             assert_eq!(a.check(), None, "a working device counts as gone");
         }
         assert_eq!(a.main(), main);
         a.drop_monitor();
-        assert!(!a.monitored() && a.clip.is_empty());
+        assert!(!a.monitored() && a.sounds.iter().all(|s| s.sinks.iter().all(|k| !k.1)));
         let same = Audio::open(&main, Some(&main)).unwrap();
         assert!(same.monitor.is_none() && same.note.is_some());
         let gone = Audio::open(&main, Some("tidak ada")).unwrap();
@@ -692,7 +813,7 @@ fn every_mac_output_plays() {
     assert!(!outputs.is_empty());
     for name in &outputs {
         let audio = Audio::open(name, None).expect(name);
-        let sink = Sink::try_new(&audio.out.handle).unwrap();
+        let sink = audio.out.sink();
         let silence = vec![0f32; 9600];
         sink.append(rodio::buffer::SamplesBuffer::new(1, 48000, silence));
         let start = std::time::Instant::now();

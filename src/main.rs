@@ -11,6 +11,7 @@ mod dsp;
 mod flow;
 mod hotkey;
 mod library;
+mod limiter;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg_attr(target_os = "macos", path = "mac/cable.rs")]

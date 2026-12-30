@@ -73,6 +73,12 @@ Jika mikrofon atau kabel virtual terputus, tombol **Mikrofon** menampilkan **TUN
 
 Jika hanya headphone yang terputus, suara Anda tetap masuk ke program lain. Saat headphone kembali, suara terputus sejenak karena audio dimulai ulang. Klip yang sedang diputar ditunggu sampai selesai.
 
+### Menumpuk klip
+
+Secara bawaan, klip baru menghentikan klip sebelumnya. Aktifkan **Tumpuk klip** di panel kanan **Soundboard** agar beberapa klip berbunyi bersamaan, maksimal 16. Klip ke-17 menggantikan yang paling lama. Memutar slot yang sama lagi akan menumpuknya juga. Volume tetap diatur per klip, sedangkan jeda dan stop berlaku untuk semua klip.
+
+Jika gabungan klip dan suara Anda terlalu keras, VoiceRust menurunkannya sebentar agar tidak pecah. Suara yang masih dalam batas tidak diubah.
+
 ### Klip di memori
 
 Klip di profil aktif dimuat ke memori di latar belakang, maksimal 64 MB, sehingga disk yang lambat tidak memutus suaranya. Klip yang belum dimuat, lebih dari 60 detik, atau tidak muat tetap diputar langsung dari berkas. Berkas yang hanya tersedia di layanan awan tidak diunduh otomatis. Jika berkas berubah, VoiceRust memuatnya lagi.
