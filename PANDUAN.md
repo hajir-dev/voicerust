@@ -67,6 +67,12 @@ Di **Soundboard**, pilih **Baru**, ketik nama, lalu tekan Enter. Pilih profil da
 4. Agar Discord, gim atau OBS mendengar VoiceRust, ikuti bagian VB-CABLE di bawah.
 5. Mengganti perangkat menghentikan audio. Pengaturan disimpan di `%LOCALAPPDATA%\VoiceRust\settings.json` termasuk lokasi berkas klip. Audio tidak direkam ke disk.
 
+### Saat perangkat terputus
+
+Jika mikrofon atau kabel virtual terputus, tombol **Mikrofon** menampilkan **TUNGGU**. VoiceRust mencari perangkat yang sama setelah 1, 2, 4, 8, lalu setiap 15 detik, dan **menyalakan mikrofon lagi saat perangkat itu kembali**. VoiceRust tidak berpindah ke mikrofon atau speaker lain. Klik **Mikrofon** saat masih menunggu untuk membatalkan.
+
+Jika hanya headphone yang terputus, suara Anda tetap masuk ke program lain. Saat headphone kembali, suara terputus sejenak karena audio dimulai ulang. Klip yang sedang diputar ditunggu sampai selesai.
+
 ## Dipakai sebagai mikrofon di program lain
 
 Program lain mendengar VoiceRust lewat VB-CABLE, kabel audio virtual dari VB-Audio. VB-CABLE adalah donationware, semua partisipasi disambut di [www.vb-cable.com](https://www.vb-cable.com).

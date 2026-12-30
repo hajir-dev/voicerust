@@ -14,6 +14,7 @@ mod library;
 mod mac;
 #[cfg_attr(target_os = "macos", path = "mac/cable.rs")]
 mod micname;
+mod recovery;
 mod ui;
 mod vocoder;
 mod win32;

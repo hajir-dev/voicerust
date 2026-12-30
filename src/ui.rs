@@ -17,8 +17,9 @@ mod tray;
 #[cfg_attr(target_os = "macos", path = "mac/startup.rs")]
 mod startup;
 use crate::{
-    audio::{self, Audio, Controls},
+    audio::{self, Audio, Controls, Fault},
     dsp,
+    recovery::{Retry, Step},
     win32::*,
 };
 use serde::{Deserialize, Serialize};
@@ -187,6 +188,10 @@ struct App {
     p: Pref,
     controls: Arc<Controls>,
     audio: Option<Audio>,
+    /// Waits for a device that disappeared while the microphone was on.
+    retry: Option<Retry>,
+    /// When the last device returned and how many attempts that took.
+    returned: Option<(std::time::Instant, usize)>,
     inputs: Vec<String>,
     outputs: Vec<String>,
     /// Outputs a person can listen to, without virtual cables.
@@ -281,6 +286,10 @@ impl App {
     fn live(&self) -> bool {
         self.audio.as_ref().is_some_and(Audio::live)
     }
+    /// The microphone is off, but turns on again when its device returns.
+    fn waiting(&self) -> bool {
+        self.retry.is_some() && !self.live()
+    }
     unsafe fn item(&self, id: i32) -> HWND {
         GetDlgItem(self.hw, id)
     }
@@ -353,6 +362,7 @@ impl App {
         self.p.input = plan.input;
         self.p.monitor = plan.monitor;
         self.audio = None;
+        self.retry = None;
         self.active = None;
         self.wake = true;
         self.p.cable_ready = true;
@@ -365,6 +375,10 @@ impl App {
         self.inputs = audio::devices(true);
         self.outputs = audio::devices(false);
         self.adopt_cable();
+        self.listed();
+    }
+    /// Updates everything that follows from the two device lists.
+    fn listed(&mut self) {
         self.lost = crate::devices::cable(&self.outputs).cloned() == audio::default_name(false)
             && crate::devices::cable(&self.outputs).is_some();
         self.ears = self.outputs.clone();
@@ -583,7 +597,8 @@ impl App {
                     self.p.monitor = value.clone()
                 }
                 // A live microphone continues on the new device.
-                self.wake = self.live();
+                self.wake = self.live() || self.waiting();
+                self.retry = None;
                 self.audio = None;
                 self.active = None;
             }
@@ -639,7 +654,8 @@ impl App {
                         self.p.monitor = Some(ears);
                         self.p.hear = true;
                         // The new device needs a fresh engine, so a live microphone restarts.
-                        self.wake = self.live();
+                        self.wake = self.live() || self.waiting();
+                        self.retry = None;
                         self.audio = None;
                         self.active = None;
                         self.devices();
@@ -675,6 +691,13 @@ impl App {
             26 => {
                 if self.live() {
                     self.audio.as_mut().unwrap().stop_mic();
+                    self.retry = None;
+                } else if self.retry.take().is_some() {
+                    msg = self
+                        .p
+                        .language
+                        .t("Microphone turned off", "Mikrofon dimatikan")
+                        .into();
                 } else {
                     let name = self.p.input.clone();
                     let real = |n: &str, input| match n {
@@ -782,6 +805,111 @@ impl App {
         self.save()?;
         Ok(())
     }
+    /// Stops what depends on a missing device and starts waiting for it.
+    unsafe fn lose(&mut self, fault: Fault) {
+        let Some(audio) = self.audio.as_mut() else {
+            return;
+        };
+        let route = audio.route();
+        match fault {
+            Fault::Mic => audio.stop_mic(),
+            Fault::Main => {
+                self.audio = None;
+                self.active = None;
+            }
+            Fault::Monitor => audio.drop_monitor(),
+        }
+        let l = self.p.language;
+        let msg = match (fault, &route) {
+            (_, None) => l.t(
+                "Output disconnected. Check your device.",
+                "Koneksi keluaran terputus. Periksa perangkat.",
+            ),
+            (Fault::Mic, _) => l.t(
+                "Microphone disconnected. It turns on again when the device returns.",
+                "Mikrofon terputus. Menyala lagi saat perangkat kembali.",
+            ),
+            (Fault::Main, _) => l.t(
+                "Output disconnected. The microphone turns on again when the device returns.",
+                "Keluaran terputus. Mikrofon menyala lagi saat perangkat kembali.",
+            ),
+            (Fault::Monitor, _) => l.t(
+                "Headphones disconnected. Your microphone is still on.",
+                "Headphone terputus. Mikrofon tetap aktif.",
+            ),
+        };
+        if let Some(route) = route {
+            let now = std::time::Instant::now();
+            // An earlier loss knows all devices, this one may miss the monitor.
+            let route = self.retry.take().map_or(route, |r| r.route);
+            self.retry = Some(Retry::new(route, now, self.returned));
+        }
+        self.sync();
+        self.label(100, msg);
+    }
+    unsafe fn recover(&mut self) {
+        let now = std::time::Instant::now();
+        let live = self.live();
+        let Some(retry) = self.retry.as_mut() else {
+            return;
+        };
+        let list = || (audio::devices(true), audio::devices(false));
+        let Some((inputs, outputs)) = retry.poll(now, list) else {
+            return;
+        };
+        let Step::Start { monitor } = retry.route.step(&inputs, &outputs, live) else {
+            return;
+        };
+        let route = retry.route.clone();
+        let tries = retry.tries();
+        let clip = self.audio.as_ref().filter(|a| a.playing());
+        // A clip is not cut off. It may also play on another output meanwhile,
+        // which must not receive the voice.
+        if clip.is_some_and(|a| live || a.main() != route.main) {
+            return;
+        }
+        let ctrl = self.controls.clone();
+        let started = if clip.is_some() {
+            self.audio.as_mut().unwrap().start(&route.input, ctrl)
+        } else {
+            let wish = route.monitor.as_deref().filter(|_| monitor);
+            Audio::open(&route.main, wish).and_then(|mut a| {
+                self.audio = None;
+                a.start(&route.input, ctrl)?;
+                self.audio = Some(a);
+                Ok(())
+            })
+        };
+        // Some devices are listed before they are ready. The next attempt follows.
+        if started.is_err() {
+            self.sync();
+            return;
+        }
+        self.returned = Some((now, tries));
+        // Settings may have listed the devices while this one was missing.
+        self.inputs = inputs;
+        self.outputs = outputs;
+        self.listed();
+        let complete = route.monitor.is_none() || self.audio.as_ref().is_some_and(Audio::monitored);
+        if complete {
+            self.retry = None;
+        } else if let Some(a) = self.audio.as_mut() {
+            a.note = None;
+        }
+        self.sync();
+        self.label(
+            100,
+            if live {
+                self.p
+                    .language
+                    .t("Headphones connected again", "Headphone tersambung lagi")
+            } else {
+                self.p
+                    .language
+                    .t("Microphone connected again", "Mikrofon tersambung lagi")
+            },
+        );
+    }
     unsafe fn timer(&mut self) {
         self.update_poll();
         self.poll_pack();
@@ -850,18 +978,15 @@ impl App {
                 self.label(100, &note)
             }
         }
-        if self.controls.failed.swap(false, Relaxed) {
-            self.audio = None;
-            self.active = None;
-            self.sync();
-            self.label(
-                100,
-                self.p.language.t(
-                    "Microphone disconnected. Check your device.",
-                    "Koneksi mikrofon terputus. Periksa perangkat.",
-                ),
-            );
+        let failed = self.controls.failed.swap(false, Relaxed) && self.live();
+        let fault = self.audio.as_mut().and_then(Audio::check);
+        // Without an output there is nothing left to keep running.
+        if let Some(fault) = fault.filter(|f| *f == Fault::Main || !failed) {
+            self.lose(fault);
+        } else if failed {
+            self.lose(Fault::Mic);
         }
+        self.recover();
         if let Some(a) = &self.audio {
             if !a.playing() {
                 let live = a.live();

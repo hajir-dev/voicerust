@@ -357,10 +357,12 @@ impl Canvas {
             self.text(name, x + 30, 605, 104, 36, 13, WHITE, L);
             let state = if on {
                 l.t("ON", "AKTIF")
+            } else if id == 26 && a.waiting() {
+                l.t("WAIT", "TUNGGU")
             } else {
                 l.t("OFF", "MATI")
             };
-            self.text(state, x + 130, 605, 40, 36, 11, if on { ACCENT } else { GREY }, R);
+            self.text(state, x + 110, 605, 60, 36, 11, if on { ACCENT } else { GREY }, R);
             self.hit(id, x, 605, 180, 36);
         }
         if a.tab == 60 {
@@ -476,6 +478,8 @@ impl Canvas {
         self.text(dsp::NAMES[i], 165, 105, 226, 44, 29, WHITE, L);
         let input = if a.live() {
             l.t("Mic on", "Mikrofon aktif")
+        } else if a.waiting() {
+            l.t("Waiting for device", "Menunggu perangkat")
         } else {
             l.t("Mic off", "Mikrofon mati")
         };
