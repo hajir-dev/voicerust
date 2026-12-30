@@ -1,6 +1,6 @@
 <img src="assets/logo.png" width="96" alt="Logo VoiceRust">
 
-# VoiceRust 0.24.2
+# VoiceRust 0.24.3
 
 Aplikasi Windows x64 dan macOS berbasis Rust. Panduan ini ditulis untuk Windows. Perbedaan di Mac ada di bagian [macOS](#macos). Pengolahan suara dan pemutaran klip berjalan lokal tanpa akun atau koneksi internet. Jika Anda memilih berkas di folder jaringan atau layanan awan, sistem bisa mengakses jaringan.
 
@@ -35,7 +35,7 @@ Baca [Kebijakan Privasi](PRIVACY.md) dan [Ketentuan Layanan](TERMS.md) sebelum m
 
 Dengan VB-CABLE atau BlackHole, mikrofon bisa menyala otomatis, termasuk saat masuk ke sistem. Menutup jendela biasanya tidak mematikan mikrofon. Matikan **Mic Input** atau keluar sepenuhnya. Aplikasi lain yang memakai kabel virtual bisa merekam atau menyiarkan suara Anda.
 
-1. Jalankan `VoiceRust-Setup-0.24.2.exe` lalu tekan **Pasang**. Tidak perlu hak admin.
+1. Jalankan `VoiceRust-Setup-0.24.3.exe` lalu tekan **Pasang**. Tidak perlu hak admin.
 2. Buka VoiceRust dari Start Menu atau pintasan di desktop.
 3. Untuk memperbarui, jalankan installer versi baru. Pengaturan dan slot tetap tersimpan.
 4. Untuk mencopot, buka Settings, Apps, Installed apps. Pengaturan dipertahankan kecuali Anda mencentang penghapusannya. Berkas suara tidak dihapus.

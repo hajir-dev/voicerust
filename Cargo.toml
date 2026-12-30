@@ -1,6 +1,6 @@
 [package]
 name = "voicerust"
-version = "0.24.2"
+version = "0.24.3"
 default-run = "voicerust"
 edition = "2021"
 license = "MIT"
