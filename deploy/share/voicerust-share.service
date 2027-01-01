@@ -1,0 +1,27 @@
+[Unit]
+Description=VoiceRust shared voices and soundboards
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=voicerust-share
+StateDirectoryMode=0700
+RuntimeDirectory=voicerust-share
+RuntimeDirectoryMode=0700
+# Kinds that wait for approval: board, voice, or both. Empty shows everything at once.
+Environment="VR_REVIEW=board"
+ExecStart=/opt/voicerust/vrshare
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=512M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target
