@@ -1,4 +1,6 @@
 use super::*;
+mod maker;
+mod share;
 const GREY: u32 = 0xc3b6c5;
 const SIDE: u32 = 0x221d23;
 const WINE: u32 = 0x291039;
@@ -26,7 +28,7 @@ const EFFECT_DETAILS: [(&str, &str); dsp::NAMES.len()] = [
     ("Muffled", "Teredam"),
     ("Reverb", "Gema"),
     ("Warble", "Bergetar"),
-    ("Breathy", "Berdesis"),
+    ("", ""),
     ("Vocoder", "Vocoder"),
     ("Denoise", "Reduksi derau"),
 ];
@@ -73,11 +75,15 @@ fn notices_fit_between_settings_and_status() {
     }
 }
 
+/// Voices on one page of the effects.
+pub(super) const CARDS: usize = 15;
 pub(super) struct Canvas {
     pub dc: HDC,
     pub scale: f32,
     pub hits: Vec<(RECT, i32)>,
     pub tab: i32,
+    /// What is below the mouse.
+    pub hover: i32,
 }
 pub(super) fn track(tab: i32, id: i32) -> (i32, i32) {
     if id >= PAD_VOLUME {
@@ -109,6 +115,7 @@ pub(super) unsafe fn draw_meter(dc: HDC, a: &App) {
         scale: a.scale,
         hits: vec![],
         tab: a.tab,
+        hover: 0,
     };
     c.block(METER_X, METER_Y, METER_W, METER_H, WINE, 0);
     let idle = [
@@ -303,16 +310,20 @@ impl Canvas {
             L,
         );
         for (id, x, width, label) in [
-            (60, 425, 126, l.t("Voice Effects", "Efek Suara")),
-            (61, 559, 126, "Soundboard"),
-            (71, 693, 94, l.t("Library", "Pustaka")),
-            (64, 795, 124, l.t("Settings", "Pengaturan")),
+            (60, 346, 126, l.t("Voice Effects", "Efek Suara")),
+            (crate::ui::maker::TAB, 480, 126, crate::ui::maker::TITLE),
+            (61, 614, 126, "Soundboard"),
+            (71, 748, 94, l.t("Library", "Pustaka")),
+            (64, 896, 44, "\u{e713}"),
         ] {
-            let active = a.tab == id || (id == 64 && (62..=66).contains(&a.tab));
+            let gear = id == 64;
+            let active = a.tab == id || (gear && (62..=66).contains(&a.tab));
             if active {
-                self.block(x + 18, 40, width - 36, 3, ACCENT, 3)
+                let edge = if gear { 8 } else { 18 };
+                self.block(x + edge, 40, width - 2 * edge, 3, ACCENT, 3)
             }
-            self.text(label, x, 5, width, 33, 14, if active { WHITE } else { GREY }, C);
+            let size = if gear { -18 } else { 14 };
+            self.text(label, x, 5, width, 33, size, if active { WHITE } else { GREY }, C);
             self.hit(id, x, 5, width, 33);
         }
         if !MAC {
@@ -324,8 +335,11 @@ impl Canvas {
         if a.updates.visible {
             self.hits.retain(|(_, id)| matches!(id, 90 | 91));
             self.update_popup(a);
+        } else if a.share.dialog.is_some() {
+            self.hits.retain(|(_, id)| matches!(id, 90 | 91));
+            self.share_popup(a);
         } else {
-            if !matches!(a.tab, 60 | 62 | 65 | 66) {
+            if !matches!(a.tab, 60 | 62 | 65..=67) {
                 self.block(736, 66, 280, 509, LINE, 28);
                 self.block(737, 67, 278, 507, SIDE, 26);
             }
@@ -333,6 +347,7 @@ impl Canvas {
                 60 => self.voice(a),
                 61 => self.board(a),
                 71 => self.library(a),
+                crate::ui::maker::TAB => self.maker(a),
                 _ => self.settings(a),
             }
         }
@@ -381,7 +396,9 @@ impl Canvas {
             ("", GREY)
         };
         self.text(mark, 626, 604, 76, 38, 14, color, L);
-        self.text(&a.status, 24, 575, 990, 21, 13, GREY, L);
+        if a.share.dialog.is_none() {
+            self.text(&a.status, 24, 575, 990, 21, 13, GREY, L);
+        }
     }
     unsafe fn voice(&mut self, a: &App) {
         let l = a.p.language;
@@ -395,34 +412,44 @@ impl Canvas {
         let mut buf = [0u16; 96];
         let n = GetWindowTextW(a.item(14), buf.as_mut_ptr(), 96);
         let query = String::from_utf16_lossy(&buf[..n as usize]).to_lowercase();
-        let mut ids: Vec<_> = (0..dsp::NAMES.len())
-            .filter(|&i| (!a.only || a.p.stars[i]) && matches_effect(i, l, &query))
-            .collect();
+        // Custom voices follow the built-in effects.
+        let all = dsp::NAMES.len() + a.p.voices.len();
+        let count = all - 1;
+        let name = |i: usize| match i.checked_sub(dsp::NAMES.len()) {
+            Some(i) => a.p.voices[i].name.as_str(),
+            None => dsp::NAMES[i],
+        };
+        let matches = |i: usize| match i.checked_sub(dsp::NAMES.len()) {
+            Some(n) => {
+                let own = l.t("My voice", "Suara saya").to_lowercase();
+                (!a.only || a.p.voices[n].star)
+                    && (own.contains(&query) || name(i).to_lowercase().contains(&query))
+            }
+            None => i != dsp::RETIRED && (!a.only || a.p.stars[i]) && matches_effect(i, l, &query),
+        };
+        let mut ids: Vec<_> = (0..all).filter(|&i| matches(i)).collect();
         if a.alpha {
-            ids.sort_by_key(|&i| dsp::NAMES[i])
+            ids.sort_by_key(|&i| name(i).to_lowercase())
         } else {
-            ids.sort_by_key(|&i| (i != 0, i != dsp::CLEAN))
+            ids.sort_by_key(|&i| (i != 0, i != dsp::CLEAN, i < dsp::NAMES.len()))
         }
-        self.text(
-            &format!("{:02} / {:02}", ids.len(), dsp::NAMES.len()),
-            196,
-            257,
-            90,
-            48,
-            13,
-            GREY,
-            L,
-        );
-        self.text(
-            l.t("Right-click an effect to add a shortcut", "Klik kanan efek untuk menambah pintasan"),
-            290,
-            257,
-            296,
-            48,
-            13,
-            GREY,
-            L,
-        );
+        self.text(&format!("{:02} / {count:02}", ids.len()), 196, 257, 90, 48, 13, GREY, L);
+        let pages = ids.len().div_ceil(CARDS).max(1);
+        let page = a.effect_page.min(pages - 1);
+        let hint = if pages > 1 {
+            self.btn(82, "‹", 476, 265, 32, 30, if page > 0 { LINE } else { SIDE }, WHITE);
+            self.text(&format!("{} / {pages}", page + 1), 508, 265, 44, 30, 13, GREY, C);
+            let more = page + 1 < pages;
+            self.btn(88, "›", 552, 265, 32, 30, if more { LINE } else { SIDE }, WHITE);
+            if !more {
+                // Nothing follows, so the button only shows where it was.
+                self.hits.pop();
+            }
+            l.t("Right-click to add a shortcut", "Klik kanan untuk pintasan")
+        } else {
+            l.t("Right-click an effect to add a shortcut", "Klik kanan efek untuk menambah pintasan")
+        };
+        self.text(hint, 290, 257, if pages > 1 { 182 } else { 296 }, 48, 13, GREY, L);
         if ids.is_empty() {
             self.text(
                 l.t("No matching effects", "Tidak ada efek yang cocok"),
@@ -435,25 +462,32 @@ impl Canvas {
                 C,
             );
         }
-        for (j, &i) in ids.iter().enumerate() {
+        for (j, &i) in ids.iter().skip(page * CARDS).take(CARDS).enumerate() {
+            let own = i.checked_sub(dsp::NAMES.len());
+            let voice = own.map(|i| &a.p.voices[i]);
             let x = 24 + (j % 5) as i32 * 200;
             let y = 315 + (j / 5) as i32 * 89;
-            let selected = a.p.mode == i;
+            let selected = match voice {
+                Some(v) => a.p.custom == Some(v.id),
+                None => a.p.custom.is_none() && a.p.mode == i,
+            };
             let fill = if selected { WASH } else { SIDE };
             if selected {
                 self.block(x, y, 192, 80, ROSE, 20);
             }
             let b = if selected { 2 } else { 0 };
             self.block(x + b, y + b, 192 - b * 2, 80 - b * 2, fill, 18);
-            self.image(a, i, x + 9, y + 11, 58, fill);
+            self.image(a, voice.map_or(i, |v| v.icon), x + 9, y + 11, 58, fill);
             if selected {
                 self.block(x + 47, y + 48, 19, 19, ACCENT, 19);
                 self.text("\u{e73e}", x + 47, y + 48, 19, 19, -11, BG, C);
             }
-            let owner = shortcuts::EFFECT + i;
-            let key = a.p.effect_keys[i];
+            let (owner, key) = match own {
+                Some(n) => (shortcuts::VOICES + n, a.p.voices[n].key),
+                None => (shortcuts::EFFECT + i, a.p.effect_keys[i]),
+            };
             let top = y + if key.is_some() { 8 } else { 17 };
-            self.text(dsp::NAMES[i], x + 76, top, 112, 25, 15, WHITE, L);
+            self.text(name(i), x + 76, top, 112, 25, 15, WHITE, L);
             if let Some(key) = key {
                 let color = if a.taken.contains(&owner) {
                     0x7070ff
@@ -464,7 +498,10 @@ impl Canvas {
                 };
                 self.text(&key.name(), x + 76, y + 53, 110, 18, 11, color, L);
             }
-            let (en, id) = EFFECT_DETAILS[i];
+            let (en, id) = match own {
+                Some(_) => ("My voice", "Suara saya"),
+                None => EFFECT_DETAILS[i],
+            };
             self.text(
                 if a.capture == Some(owner) {
                     l.t("Press a key…", "Tekan tombol…")
@@ -479,27 +516,32 @@ impl Canvas {
                 if selected { ACCENT } else { GREY },
                 L,
             );
-            if a.p.stars[i] {
+            if voice.map_or_else(|| a.p.stars[i], |v| v.star) {
                 self.text("\u{e735}", x + 167, y + 5, 18, 18, -11, ACCENT, C);
             }
-            self.hit(400 + i as i32, x, y, 192, 80);
+            let id = own.map_or(400 + i as i32, |n| crate::ui::maker::PICK + n as i32);
+            self.hit(id, x, y, 192, 80);
         }
     }
 
     unsafe fn effect_strip(&mut self, a: &App) {
         let l = a.p.language;
         let i = a.p.mode;
+        let custom = a.p.chosen();
         self.block(24, 62, 992, 180, SIDE, 28);
         self.block(24, 62, 390, 180, WINE, 28);
         self.block(388, 62, 26, 180, WINE, 0);
-        self.image(a, i, 42, 72, 110, WINE);
+        self.image(a, custom.map_or(i, |v| v.icon), 42, 72, 110, WINE);
         let mode = if a.p.enabled || a.holds.voice {
             l.t("EFFECT ON", "EFEK AKTIF")
         } else {
             l.t("BYPASS", "EFEK MATI")
         };
         self.text(mode, 166, 86, 174, 22, 11, ACCENT, L);
-        self.text(dsp::NAMES[i], 165, 105, 226, 44, 29, WHITE, L);
+        let name = custom.map_or(dsp::NAMES[i], |v| &v.name);
+        // Names of custom voices can be longer.
+        let size = if name.chars().count() > 12 { 19 } else { 29 };
+        self.text(name, 165, 105, 226, 44, size, WHITE, L);
         let input = if let Some(key) = a.p.talk_key().filter(|_| a.live()) {
             localized!(l, "Hold {} to talk", "Tahan {} untuk bicara", key.name())
         } else if a.live() {
@@ -514,9 +556,12 @@ impl Canvas {
             None => input,
         };
         self.text(&detail, 166, 150, 225, 22, 13, GREY, L);
-        let fav = a.p.stars[i];
+        let fav = custom.map_or_else(|| a.p.stars[i], |v| v.star);
         self.icon(83, if fav { "\u{e735}" } else { "\u{e734}" }, 354, 78, fav);
         draw_meter(self.dc, a);
+        if let Some(v) = custom {
+            return self.voice_strip(l, v);
+        }
         self.text(
             l.t("Tone controls", "Kontrol nada"),
             446,
@@ -554,6 +599,37 @@ impl Canvas {
             LINE,
             WHITE,
         )
+    }
+    /// What a custom voice consists of, in place of the tone controls.
+    unsafe fn voice_strip(&mut self, l: Language, v: &crate::voice::Voice) {
+        self.text(l.t("My voice", "Suara saya"), 446, 74, 238, 32, 17, WHITE, L);
+        let edit = l.t("Edit voice", "Ubah suara");
+        self.btn(crate::ui::maker::EDIT_THIS, edit, 806, 76, 176, 29, ACCENT, BG);
+        let blocks = v.blocks();
+        let active: Vec<_> = blocks.iter().filter(|b| b.on).collect();
+        let mode = if v.advanced {
+            l.t("Advanced", "Lanjutan")
+        } else {
+            l.t("Simple", "Simpel")
+        };
+        let count = active.len();
+        let about = localized!(l, "{mode} · {count} effects", "{mode} · {count} efek");
+        self.text(&about, 446, 106, 340, 24, 13, GREY, L);
+        let (mut x, mut y) = (446, 142);
+        for b in active {
+            let (en, id) = b.kind.spec().name;
+            let name = l.t(en, id);
+            let width = 24 + name.chars().count() as i32 * 7;
+            if x + width > 986 {
+                (x, y) = (446, y + 31);
+            }
+            if y > 210 {
+                break;
+            }
+            self.block(x, y, width, 25, LINE, 12);
+            self.text(name, x, y, width, 25, 13, WHITE, C);
+            x += width + 8;
+        }
     }
     unsafe fn profile_picker(&mut self, a: &App) {
         let open = a.board_cursor.is_some();
@@ -846,7 +922,10 @@ impl Canvas {
             if a.board_cursor.is_some() {
                 return;
             }
-            self.btn(622, l.t("New", "Baru"), 762, 181, 186, 36, BURGUNDY, WHITE);
+            self.btn(622, l.t("New", "Baru"), 762, 181, 142, 36, BURGUNDY, WHITE);
+            self.block(912, 181, 36, 36, LINE, 14);
+            self.text("\u{e72d}", 912, 181, 36, 36, -16, WHITE, C);
+            self.hit(crate::ui::share::SHARE_BOARD, 912, 181, 36, 36);
             self.block(958, 181, 36, 36, LINE, 14);
             self.text("\u{e70f}", 958, 181, 36, 36, -16, WHITE, C);
             self.hit(623, 958, 181, 36, 36);
@@ -1203,10 +1282,14 @@ impl Canvas {
     unsafe fn library(&mut self, a: &App) {
         let l = a.p.language;
         let lib = &a.library;
-        self.text(l.t("Library", "Pustaka"), 24, 65, 260, 44, 25, WHITE, L);
+        self.text(l.t("Library", "Pustaka"), 24, 65, 150, 44, 25, WHITE, L);
+        self.library_views(a);
         self.block(24, 118, 596, 36, 0, 18);
         self.hit(87, 24, 118, 596, 36);
         self.text("\u{e721}", 28, 118, 28, 36, -15, WHITE, C);
+        if a.share.view != crate::ui::share::View::Clips {
+            return self.shared(a);
+        }
         self.block(630, 118, 36, 36, WASH, 18);
         self.block(639, 128, 8, 6, ACCENT, 3);
         self.block(639, 130, 18, 13, ACCENT, 4);

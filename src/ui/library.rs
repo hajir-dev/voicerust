@@ -153,6 +153,9 @@ impl App {
         InvalidateRect(self.hw, null(), 0);
     }
     pub(super) unsafe fn library_search(&mut self) {
+        if self.share.view != share::View::Clips {
+            return self.share_search();
+        }
         let mut buf = [0u16; 100];
         let n = GetWindowTextW(self.item(15), buf.as_mut_ptr(), 100);
         self.library.query = String::from_utf16_lossy(&buf[..n as usize]);

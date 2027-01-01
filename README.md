@@ -2,7 +2,7 @@
 
 # VoiceRust
 
-Pengubah suara dan soundboard untuk Windows x64 dan macOS 12 atau lebih baru. Pilih dari 15 efek suara dan putar klip WAV, MP3, OGG, atau FLAC. Semua audio diproses lokal tanpa akun atau koneksi internet.
+Pengubah suara dan soundboard untuk Windows x64 dan macOS 12 atau lebih baru. Pilih dari 14 efek suara, buat suara Anda sendiri, dan putar klip WAV, MP3, OGG, atau FLAC. Bagikan suara dan soundboard Anda, atau ambil buatan pengguna lain. Semua audio diproses lokal tanpa akun. Internet hanya diperlukan untuk berbagi, paket klip, dan pembaruan.
 
 Sebelum memasang, baca [Kebijakan Privasi / Privacy Policy](PRIVACY.md) dan [Ketentuan Layanan / Terms of Service](TERMS.md). Keduanya tersedia tanpa internet di bagian bawah **Pengaturan → Umum**.
 
@@ -17,8 +17,10 @@ Mulai v0.24.1, VoiceRust memeriksa CDN saat dibuka. Buka **Pengaturan → Umum �
 ## Mulai di Windows
 
 1. Unduh dan jalankan `VoiceRust-Setup-<versi>.exe`. Untuk Discord, OBS, atau gim, pasang juga [VB-CABLE](https://www.vb-cable.com), perangkat audio virtual donationware dari VB-Audio. Mulai ulang Windows lalu pilih **VoiceRust** sebagai mikrofon di aplikasi tujuan.
-2. Di **Settings → Audio**, pilih mikrofon dan headphone. Bahasa dapat diganti di **Settings → General**. **Mic Input** menyala otomatis jika VB-CABLE terpasang.
+2. Klik ikon gerigi untuk membuka **Settings**. Di **Settings → Audio**, pilih mikrofon dan headphone. Bahasa dapat diganti di **Settings → General**. **Mic Input** menyala otomatis jika VB-CABLE terpasang.
 3. Pilih efek di **Voice Effects**. Gunakan **Voice Changer** untuk mengaktifkan atau menonaktifkannya.
+   Untuk membuat suara sendiri, buka **Voice Forge → New voice**. Mode **Simple** memakai sepuluh slider. Mode **Advanced** merangkai hingga 15 dari 20 efek dengan semua kontrolnya. [Panduannya di sini](PANDUAN.md#voice-forge).
+   Klik ikon bagikan di **Voice Forge** atau **Soundboard** untuk mengirimnya ke semua pengguna. Buka **Library → Voices** atau **Soundboards** untuk mengambil buatan orang lain.
 4. Di **Soundboard**, klik slot kosong untuk memilih klip. Setiap profil dimulai dengan 10 slot. Gunakan **Add slot** untuk menambah slot dan atur volume tiap klip langsung di kartunya.
 
 Secara bawaan, tombol **X** menyembunyikan VoiceRust ke tray dan mikrofon yang aktif tetap menyala. Klik kanan ikon tray untuk keluar, atau matikan **Settings → General → Run in background**.

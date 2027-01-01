@@ -2,7 +2,7 @@
 
 # VoiceRust 0.25.0
 
-Aplikasi Windows x64 dan macOS berbasis Rust. Panduan ini ditulis untuk Windows. Perbedaan di Mac ada di bagian [macOS](#macos). Pengolahan suara dan pemutaran klip berjalan lokal tanpa akun atau koneksi internet. Jika Anda memilih berkas di folder jaringan atau layanan awan, sistem bisa mengakses jaringan.
+Aplikasi Windows x64 dan macOS berbasis Rust. Panduan ini ditulis untuk Windows. Perbedaan di Mac ada di bagian [macOS](#macos). Pengolahan suara dan pemutaran klip berjalan lokal tanpa akun atau koneksi internet. Internet hanya dipakai untuk berbagi, paket klip, dan pembaruan. Jika Anda memilih berkas di folder jaringan atau layanan awan, sistem bisa mengakses jaringan.
 
 ## Paket klip
 
@@ -60,8 +60,8 @@ Di **Soundboard**, pilih **Baru**, ketik nama, lalu tekan Enter. Pilih profil da
 
 ## Cara mencoba
 
-1. Buka **Pengaturan**. Pilih mikrofon fisik di **INPUT** dan headphone di **OUTPUT**. Mulai dengan volume kecil untuk menghindari feedback.
-2. Pilih salah satu dari 15 efek di **Voice Effects**. Aktifkan **Mic Input**. **Voice Changer** menyalakan atau melewati efek dan EQ. Slider Bass, Middle, Treble, dan Mix tersimpan per efek. Volume di bar bawah berlaku untuk semua efek. Gunakan kotak pencarian untuk mencari nama atau deskripsi efek, misalnya **derau** dalam bahasa Indonesia. Panel atas menampilkan efek pilihan, level input mikrofon, dan kontrol nada. Klik bintang di samping nama efek pada panel ini untuk menyimpan atau melepas favorit.
+1. Klik ikon gerigi di kanan atas untuk membuka **Pengaturan**. Pilih mikrofon fisik di **INPUT** dan headphone di **OUTPUT**. Mulai dengan volume kecil untuk menghindari feedback.
+2. Pilih salah satu dari 14 efek di **Voice Effects**. Aktifkan **Mic Input**. **Voice Changer** menyalakan atau melewati efek dan EQ. Slider Bass, Middle, Treble, dan Mix tersimpan per efek. Volume di bar bawah berlaku untuk semua efek. Gunakan kotak pencarian untuk mencari nama atau deskripsi efek, misalnya **derau** dalam bahasa Indonesia. Panel atas menampilkan efek pilihan, level input mikrofon, dan kontrol nada. Klik bintang di samping nama efek pada panel ini untuk menyimpan atau melepas favorit.
 3. Buka **Library** dan tekan ikon folder untuk memakai folder klip Anda sendiri. Lihat bagian di bawah.
    Buka **Soundboard** untuk memutar klip. Gulir untuk melihat slot lain. Gunakan ikon putar, jeda, dan stop untuk mengontrol pemutaran. Klik slot kosong untuk memilih berkas langsung. **Hapus** mengosongkan slot tanpa menghapus berkas. Soundboard tetap bisa dipakai saat mic mati.
 4. Agar Discord, gim atau OBS mendengar VoiceRust, ikuti bagian VB-CABLE di bawah.
@@ -133,16 +133,79 @@ Unduhan VoiceRust memakai tanda tangan lokal. macOS memblokirnya saat pertama di
 | Underwater | Teredam dan bergoyang |
 | Cave | Gaung ruangan besar |
 | Alien | Bergetar dengan warna logam |
-| Whisper | Bisikan tanpa nada, lewat vocoder 12 pita |
-| Cyborg | Suara mesin bernada tetap, lewat vocoder yang sama |
+| Cyborg | Suara mesin bernada tetap, lewat vocoder 12 pita |
 
 ### Clean
 
 Urutannya penyaring dengung di bawah 80 Hz, peredam derau RNNoise, EQ, perata volume, lalu pembatas puncak. **Noise Reduction** mengatur derau, **Leveling** menyamakan suara pelan dan keras, **Clarity** menambah kejelasan, dan **Mix** mencampur suara asli. Clean menambah jeda sekitar 20 milidetik. Derau tetap seperti kipas dan dengung teredam paling baik. Desis yang sangat keras hanya sebagian.
 
-Semua efek dihitung di komputer ini. Hanya Clean yang memakai jaringan saraf kecil, yaitu RNNoise. Whisper dan Cyborg mengikuti semua suara yang masuk, jadi suara latar ikut berubah. `cargo run --release --example render_effects -- masukan.wav folder` merender satu berkas dengan semua efek.
+Semua efek dihitung di komputer ini. Hanya Clean yang memakai jaringan saraf kecil, yaitu RNNoise. Cyborg mengikuti semua suara yang masuk, jadi suara latar ikut berubah. `cargo run --release --example render_effects -- masukan.wav folder` merender satu berkas dengan semua efek, titik awal suara kustom, dan tiap efek lanjutan.
+
+## Voice Forge
+
+**Voice Forge** adalah tempat membuat suara kustom. Buka tab itu, lalu pilih **Suara baru**. Suara langsung dipakai dan setiap perubahan langsung terdengar selama **Mikrofon** dan **Pengubah suara** aktif. Nyalakan **Monitor mic** untuk mendengar hasilnya sendiri. Semua perubahan tersimpan otomatis, maksimal 40 suara.
+
+Suara kustom juga muncul di halaman **Efek Suara**. Jika kartunya lebih dari 15, gunakan panah halaman. Klik kanan kartunya atau klik ikon keyboard di editor untuk memberi pintasan. Ikon lain di editor mengganti nama, menduplikat, menyimpan ke berkas, dan menghapus suara. Klik gambarnya untuk memilih gambar lain.
+
+### Mode Simpel
+
+Pilih **Titik awal**, lalu geser sepuluh slider: Nada, Ukuran tubuh, Warna suara, Robot, Geraman, Radio, Getaran, Napas, Gema ulang, dan Ruangan. **Nada** dan **Ukuran tubuh** terpisah, jadi suara bisa lebih tinggi tanpa terdengar seperti tupai. **Hapus derau mikrofon** membersihkan suara sebelum efek lain.
+
+### Mode Lanjutan
+
+Mode ini dimulai dari hasil mode Simpel, lalu membuka setiap efek dan kontrolnya. Suara melewati efek dari atas ke bawah. Klik titik di depan nama untuk mematikan satu efek, dan gunakan panah untuk mengubah urutan. Satu jenis efek boleh dipakai beberapa kali.
+
+| Kelompok | Efek |
+|---|---|
+| Kebersihan | Reduksi derau, Gerbang derau, Penjinak desis, Kompresor |
+| Warna | Ekualiser 6 pita, Filter dengan LFO, Distorsi, Bit crusher |
+| Nada | Nada & forman (termasuk auto-tune, intonasi, vibrato, dan serak), Harmoni 3 suara, Vibrato |
+| Mesin | Vocoder 4–32 pita, Modulator cincin |
+| Gerakan | Chorus, Flanger, Phaser, Tremolo |
+| Ruang | Gema ulang, Gema ruang, Napas & derau |
+
+- Putar roda mouse di atas slider untuk langkah halus. Klik kanan slider untuk mengembalikan nilai awalnya.
+- Ekualiser, Filter, Gerbang derau, Kompresor, dan Distorsi menampilkan grafik dari pengaturannya.
+- **Jeda tambahan** menunjukkan keterlambatan dari efek yang aktif: 20 milidetik untuk Reduksi derau, serta 24 milidetik untuk Nada & forman atau Harmoni. Efek lain tidak menambah jeda.
+- Kembali ke mode Simpel tidak menghapus rangkaian Lanjutan. Suara memakai mode yang sedang dipilih. **Salin Simpel** mengganti rangkaian Lanjutan dengan hasil slider Simpel setelah Anda mengklik dua kali.
+
+### Menyimpan ke berkas
+
+Ikon disket menyimpan suara sebagai berkas `.vrvoice`. Pilih **Impor** untuk membukanya di komputer lain, termasuk antara Windows dan Mac. Berkas hanya berisi nama, gambar pilihan, dan pengaturan efek, tanpa rekaman atau pintasan. Untuk mengirimnya ke semua pengguna, lihat [Berbagi](#berbagi).
+
+## Berbagi
+
+Anda bisa mengirim suara Voice Forge dan profil Soundboard ke semua pengguna VoiceRust tanpa membuat akun.
+
+### Mengirim
+
+1. Klik ikon bagikan di **Voice Forge**, atau di panel profil **Soundboard**.
+2. Isi nama yang dilihat orang lain. Nama ini diingat untuk kiriman berikutnya.
+3. Setujui [ketentuannya](TERMS.md), lalu pilih **Bagikan**.
+
+Suara langsung tampil untuk semua orang. Profil Soundboard tampil setelah ditinjau, karena berisi audio. Bagikan hanya klip yang boleh Anda sebarkan.
+
+- Satu profil boleh berisi maksimal 24 klip, 30 detik per klip, dan 20 MB total. Nama klip ikut dikirim. Lokasi folder, tag MP3, dan pintasan tidak.
+- Profil dari paket 100 klip tidak perlu dibagikan, karena semua orang sudah bisa mengunduhnya.
+- Batasnya 10 kiriman per hari dan 50 kiriman total. Isi yang sama persis tidak bisa dikirim dua kali.
+- **Pustaka → Kiriman saya** menampilkan status kiriman dan tombol **Berhenti membagikan**. Salinan yang sudah diambil orang lain tetap ada.
+- Kepemilikan kiriman tersimpan di berkas `share.key` di sebelah `settings.json`. Cadangkan berkas ini. Tanpa berkas itu, Anda tidak bisa menghapus kiriman sendiri.
+
+### Mengambil buatan orang lain
+
+Buka **Pustaka**, lalu pilih **Suara** atau **Soundboard**. Cari berdasarkan nama, pembuat, atau nama klip. Ikon panah atas-bawah mengurutkan dari yang paling banyak dipakai.
+
+- **Coba langsung** memakai suara itu sementara tanpa menambahkannya. Jika mikrofon menyala, orang lain juga mendengarnya.
+- **Tambah ke Voice Forge** menyimpan salinan yang bebas Anda ubah.
+- **Tambah ke Soundboard** mengunduh klipnya sebagai profil baru. Klip disimpan di `Clips/Shared` di sebelah `settings.json`, dan volumenya dibatasi agar tidak mengagetkan.
+- **Laporkan** memberi tahu pengelola tentang kiriman yang kasar, melanggar hak cipta, atau rusak.
+
+VoiceRust baru menghubungi server saat Anda membuka salah satu halaman itu atau mengirim sesuatu. [Panduan pengelolaan server](deploy/share/README.md).
 
 ## Library
+
+**Klip saya** menampilkan klip dari folder Anda sendiri.
+
 
 - Library menampilkan WAV, MP3, OGG Vorbis dan FLAC dari folder terpilih beserta subfoldernya, sampai kedalaman 8 dan maksimum 5.000 klip. Berkas hanya dibaca, tidak disalin, dipindah atau diubah.
 - Ketik di kotak pencarian untuk menyaring menurut nama klip atau subfolder. Ikon muat ulang membaca folder lagi setelah isinya berubah.
@@ -161,13 +224,13 @@ Semua efek dihitung di komputer ini. Hanya Clean yang memakai jaringan saraf kec
 - Di **Efek Suara**, klik kanan sebuah efek, lalu tekan kombinasi tombol. Tombolnya tampil di kartu efek. Pintasan ini memilih efek dan sekaligus menyalakan **Pengubah suara**. Pintasan efek berlaku di semua profil Soundboard.
 - Di **Soundboard**, klik **Pintas** pada slot berisi, lalu tekan kombinasi tombol. Esc membatalkan dan Delete menghapus. Ikon stop menghentikan klip yang sedang diputar.
 - F1–F24 dan tombol numpad boleh dipakai sendiri. Tombol lain membutuhkan Ctrl atau Alt. Selama VoiceRust terbuka, tombol terdaftar tidak sampai ke gim atau aplikasi lain, jadi pilih yang tidak dipakai di sana.
-- Satu kombinasi hanya untuk satu aksi, efek, atau slot. Menetapkannya lagi akan memindahkan pintasan. Teks merah berarti kombinasi sedang dipakai aplikasi lain.
+- Satu kombinasi hanya untuk satu aksi, efek, suara kustom, atau slot. Menetapkannya lagi akan memindahkan pintasan. Teks merah berarti kombinasi sedang dipakai aplikasi lain.
 - Tombol slot kosong dilepas sampai slot diisi lagi. Sakelar **Pintasan global** di Soundboard dan **Global** di Keybinds mengatur semua pintasan sekaligus, kecuali **Tahan untuk bicara**.
 - VoiceRust memakai `RegisterHotKey` dari Windows. Untuk **Tahan untuk bicara**, VoiceRust hanya memeriksa apakah tombol pilihan Anda dan tombol Ctrl, Alt, atau Shift sedang ditekan. Tidak ada perekaman keyboard. Sebagian gim dapat memblokir tombol pintas.
 
 ## Catatan teknis
 
-VoiceRust menggunakan CPAL, antrean rtrb, Rodio dan nnnoiseless (port RNNoise, BSD-3-Clause). Mikrofon dan output berjalan dengan jam yang sedikit berbeda, jadi suara mikrofon disesuaikan maksimal 0,3% agar tidak putus. Cadangannya sekitar 25 milidetik. Bass, Helium, Monster dan Chipmunk memakai dua delay dengan crossfade, sehingga bisa menimbulkan artefak.
+VoiceRust menggunakan CPAL, antrean rtrb, Rodio dan nnnoiseless (port RNNoise, BSD-3-Clause). Mikrofon dan output berjalan dengan jam yang sedikit berbeda, jadi suara mikrofon disesuaikan maksimal 0,3% agar tidak putus. Cadangannya sekitar 25 milidetik. Bass, Helium, Monster dan Chipmunk memakai dua delay dengan crossfade, sehingga bisa menimbulkan artefak. Suara kustom memotong suara per getaran pita suara (PSOLA), sehingga nada dan forman bisa diubah terpisah.
 
 ## Build
 

@@ -265,6 +265,7 @@ impl App {
             (14, self.tab == 60),
             (15, self.tab == 71),
             (16, self.editing.is_some()),
+            (maker::FIELD, self.maker.naming),
         ] {
             ShowWindow(self.item(id), if !visible && show { SW_SHOW } else { SW_HIDE });
         }
@@ -292,7 +293,7 @@ impl App {
     pub(super) unsafe fn update_poll(&mut self) {
         if self.updates.announce && self.updates.release.is_some() && self.drag == 0
             && self.capture.is_none() && self.editing.is_none() && !self.confirming_delete
-            && self.board_cursor.is_none()
+            && self.board_cursor.is_none() && self.share.dialog.is_none()
         {
             self.update_visible(true);
         }

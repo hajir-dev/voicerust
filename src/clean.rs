@@ -1,61 +1,10 @@
 //! The Clean voice: rumble filter, noise suppression, tone, levelling, limiter.
 //! Noise suppression is RNNoise through the open-source nnnoiseless crate.
+use crate::filter::{Filter, Shape};
 use nnnoiseless::DenoiseState;
-use std::f32::consts::TAU;
 const FRAME: usize = DenoiseState::FRAME_SIZE;
 /// One frame is collected here and RNNoise itself looks one frame ahead.
 const DELAY: usize = FRAME * 2;
-#[derive(Clone, Copy, Default)]
-struct Filter {
-    b: [f32; 3],
-    a: [f32; 2],
-    z: [f32; 2],
-}
-enum Shape {
-    HighPass,
-    Peak(f32),
-    HighShelf(f32),
-}
-impl Filter {
-    fn set(&mut self, rate: f32, hz: f32, q: f32, shape: Shape) {
-        let (sin, cos) = (TAU * hz.min(rate * 0.45) / rate).sin_cos();
-        let alpha = sin / (2. * q);
-        let (b, a) = match shape {
-            Shape::HighPass => {
-                let k = (1. + cos) / 2.;
-                ([k, -2. * k, k], [1. + alpha, -2. * cos, 1. - alpha])
-            }
-            Shape::Peak(db) => {
-                let g = 10f32.powf(db / 40.);
-                (
-                    [1. + alpha * g, -2. * cos, 1. - alpha * g],
-                    [1. + alpha / g, -2. * cos, 1. - alpha / g],
-                )
-            }
-            Shape::HighShelf(db) => {
-                let g = 10f32.powf(db / 40.);
-                let r = 2. * g.sqrt() * alpha;
-                let (p, m) = (g + 1., g - 1.);
-                (
-                    [
-                        g * (p + m * cos + r),
-                        -2. * g * (m + p * cos),
-                        g * (p + m * cos - r),
-                    ],
-                    [p - m * cos + r, 2. * (m - p * cos), p - m * cos - r],
-                )
-            }
-        };
-        self.b = b.map(|v| v / a[0]);
-        self.a = [a[1] / a[0], a[2] / a[0]];
-    }
-    fn run(&mut self, x: f32) -> f32 {
-        let y = self.b[0] * x + self.z[0];
-        self.z[0] = self.b[1] * x - self.a[0] * y + self.z[1];
-        self.z[1] = self.b[2] * x - self.a[1] * y;
-        y
-    }
-}
 fn db(v: f32) -> f32 {
     20. * v.max(1e-6).log10()
 }
@@ -118,8 +67,8 @@ impl Clean {
         self.loudness = 0.;
         self.lift = 0.;
         self.peak = 0.;
-        self.rumble.z = [0.; 2];
-        self.tone.iter_mut().for_each(|f| f.z = [0.; 2]);
+        self.rumble.clear();
+        self.tone.iter_mut().for_each(Filter::clear);
     }
     fn glide(&self, seconds: f32) -> f32 {
         1. / (self.rate * seconds)
@@ -186,6 +135,7 @@ impl Clean {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::TAU;
     fn noise(seed: &mut u32) -> f32 {
         *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (*seed >> 8) as f32 / 8388608. - 1.

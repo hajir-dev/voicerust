@@ -8,6 +8,7 @@ mod clip_build;
 mod clips;
 mod devices;
 mod dsp;
+mod filter;
 mod flow;
 mod hotkey;
 mod library;
@@ -16,9 +17,11 @@ mod limiter;
 mod mac;
 #[cfg_attr(target_os = "macos", path = "mac/cable.rs")]
 mod micname;
+mod rack;
 mod recovery;
 mod ui;
 mod vocoder;
+mod voice;
 mod win32;
 fn main() {
     if let Some(code) = micname::command_line() {

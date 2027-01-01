@@ -1,8 +1,9 @@
 use crate::{
     clips::Clip,
-    dsp::Fx,
+    dsp::{self, Fx},
     flow::Flow,
     limiter::Limiter,
+    rack::{Link, Player},
     recovery::{Beat, Route},
 };
 use cpal::{traits::*, Device, SampleFormat};
@@ -35,6 +36,8 @@ pub struct Controls {
     /// Lets the user hear their own processed voice on the monitor.
     pub hear: AtomicBool,
     pub monitor: AtomicUsize,
+    /// Carries the custom voice. It sounds while `effect` is `dsp::CUSTOM`.
+    pub custom: Link,
 }
 #[cfg(windows)]
 fn all_outputs() -> Result<Vec<Device>> {
@@ -222,6 +225,7 @@ struct Voice {
     copy: Option<rtrb::Producer<f32>>,
     ctrl: Arc<Controls>,
     fx: Fx,
+    custom: Player,
     room: crate::vocoder::Reverb,
     phase: f32,
     rate: u32,
@@ -236,11 +240,13 @@ impl Iterator for Voice {
         let signal = if self.ctrl.bypass.load(Relaxed) {
             x
         } else {
-            self.fx.process(
-                x,
-                self.ctrl.effect.load(Relaxed),
-                self.ctrl.tone.each_ref().map(|v| v.load(Relaxed)),
-            )
+            match self.ctrl.effect.load(Relaxed) {
+                dsp::CUSTOM => self.custom.tick(x, &self.ctrl.custom),
+                effect => {
+                    let tone = self.ctrl.tone.each_ref().map(|v| v.load(Relaxed));
+                    self.fx.process(x, effect, tone)
+                }
+            }
         };
         let ambience = self.ctrl.ambience.load(Relaxed);
         let tail = self.room.tick(if ambience { signal } else { 0. });
@@ -486,6 +492,7 @@ impl Audio {
         sink.append(Voice {
             flow: Flow::new(rx, rate, self.rate),
             copy,
+            custom: ctrl.custom.player(self.rate as f32),
             ctrl,
             rate: self.rate,
             fx: Fx::new(self.rate),
@@ -614,6 +621,7 @@ mod tests {
             copy: None,
             ctrl: ctrl.clone(),
             fx: Fx::new(48000),
+            custom: ctrl.custom.player(48000.),
             room: crate::vocoder::Reverb::new(48000.0),
             phase: 0.,
             rate: 48000,
@@ -640,6 +648,38 @@ mod tests {
         ctrl.gain.store(100, Relaxed);
         assert!((run(-0.6, 9600) + 0.6).abs() < 0.001);
         assert!(voice.by_ref().take(9600).last().unwrap().abs() < 0.001);
+    }
+    #[test]
+    fn custom_voice_replaces_the_effect() {
+        use crate::{rack::Patch, voice::Voice as Custom};
+        let (mut tx, rx) = rtrb::RingBuffer::new(12000);
+        let ctrl = Arc::new(Controls::default());
+        ctrl.gain.store(100, Relaxed);
+        let mut source = voice(rx, &ctrl);
+        for (control, v) in ctrl.tone.iter().zip(dsp::defaults(0)) {
+            control.store(v, Relaxed);
+        }
+        let mut run = || {
+            let mut last = 0.;
+            for _ in 0..20 {
+                for _ in 0..480 {
+                    let _ = tx.push(0.4);
+                }
+                last = source.by_ref().take(480).last().unwrap();
+            }
+            last
+        };
+        let mut custom = Custom::new("A".into(), 1);
+        custom.gain = -20.;
+        ctrl.custom.send(Some(Patch::new(&custom)));
+        run();
+        let natural = run();
+        ctrl.effect.store(dsp::CUSTOM, Relaxed);
+        run();
+        assert!((run() - 0.04).abs() < 0.001 && natural > 0.3);
+        ctrl.effect.store(0, Relaxed);
+        run();
+        assert!(run() > 0.3);
     }
     #[test]
     fn mute_and_bleep_replace_the_microphone() {

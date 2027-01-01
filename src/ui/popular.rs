@@ -60,55 +60,60 @@ impl Sound {
         if format!("{:x}", Sha256::digest(&bytes)) != self.sha256 {
             return None;
         }
-        let decoder = rodio::Decoder::new(Cursor::new(bytes)).ok()?;
-        let channels = decoder.channels();
-        let rate = decoder.sample_rate();
-        if !(1..=2).contains(&channels) || !(8000..=96000).contains(&rate) {
-            return None;
-        }
-        let second = rate as usize * channels as usize;
-        let samples: Vec<i16> = decoder.take(second * 15 + 1).collect();
-        if samples.is_empty() || samples.len() > second * 15 {
-            return None;
-        }
-        // Trim silence on whole frames with a little room for the attack and decay.
-        let frame = channels as usize;
-        let gate = (samples.iter().map(|s| s.unsigned_abs()).max()? / 100).max(1);
-        let first = samples.iter().position(|s| s.unsigned_abs() >= gate)? / frame;
-        let end = samples.iter().rposition(|s| s.unsigned_abs() >= gate)? / frame + 1;
-        let start = first.saturating_sub(rate as usize / 50);
-        let stop = (end + rate as usize / 12).min(samples.len() / frame);
-        let samples = &samples[start * frame..stop * frame];
-        // Limit both the strongest sample and the loudest 100 ms window.
-        // Apply one gain to the entire clip to preserve its original dynamics.
-        let peak = samples.iter().map(|s| s.unsigned_abs()).max()? as f64;
-        let rms = samples
-            .chunks(second / 10)
-            .map(|chunk| {
-                let power = chunk.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
-                (power / chunk.len() as f64).sqrt()
-            })
-            .fold(0., f64::max);
-        if rms < 1. {
-            return None;
-        }
-        let gain = (PEAK as f64 / peak).min(1800. / rms).min(4.);
-        let size = (samples.len() * 2) as u32;
-        let mut wav = Vec::with_capacity(44 + size as usize);
-        wav.extend(b"RIFF");
-        wav.extend((size + 36).to_le_bytes());
-        wav.extend(b"WAVEfmt \x10\0\0\0\x01\0");
-        wav.extend(channels.to_le_bytes());
-        wav.extend(rate.to_le_bytes());
-        wav.extend((rate * channels as u32 * 2).to_le_bytes());
-        wav.extend((channels * 2).to_le_bytes());
-        wav.extend(b"\x10\0data");
-        wav.extend(size.to_le_bytes());
-        for &s in samples {
-            wav.extend(((s as f64 * gain).round() as i16).to_le_bytes());
-        }
-        Some(wav)
+        render(bytes, 15)
     }
+}
+/// Decodes a clip and writes it again as WAV, without silence around it and at a level
+/// that is never painful. None when it cannot be played or is longer than `seconds`.
+pub(super) fn render(bytes: Vec<u8>, seconds: usize) -> Option<Vec<u8>> {
+    let decoder = rodio::Decoder::new(Cursor::new(bytes)).ok()?;
+    let channels = decoder.channels();
+    let rate = decoder.sample_rate();
+    if !(1..=2).contains(&channels) || !(8000..=96000).contains(&rate) {
+        return None;
+    }
+    let second = rate as usize * channels as usize;
+    let samples: Vec<i16> = decoder.take(second * seconds + 1).collect();
+    if samples.is_empty() || samples.len() > second * seconds {
+        return None;
+    }
+    // Trim silence on whole frames with a little room for the attack and decay.
+    let frame = channels as usize;
+    let gate = (samples.iter().map(|s| s.unsigned_abs()).max()? / 100).max(1);
+    let first = samples.iter().position(|s| s.unsigned_abs() >= gate)? / frame;
+    let end = samples.iter().rposition(|s| s.unsigned_abs() >= gate)? / frame + 1;
+    let start = first.saturating_sub(rate as usize / 50);
+    let stop = (end + rate as usize / 12).min(samples.len() / frame);
+    let samples = &samples[start * frame..stop * frame];
+    // Limit both the strongest sample and the loudest 100 ms window.
+    // Apply one gain to the entire clip to preserve its original dynamics.
+    let peak = samples.iter().map(|s| s.unsigned_abs()).max()? as f64;
+    let rms = samples
+        .chunks(second / 10)
+        .map(|chunk| {
+            let power = chunk.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+            (power / chunk.len() as f64).sqrt()
+        })
+        .fold(0., f64::max);
+    if rms < 1. {
+        return None;
+    }
+    let gain = (PEAK as f64 / peak).min(1800. / rms).min(4.);
+    let size = (samples.len() * 2) as u32;
+    let mut wav = Vec::with_capacity(44 + size as usize);
+    wav.extend(b"RIFF");
+    wav.extend((size + 36).to_le_bytes());
+    wav.extend(b"WAVEfmt \x10\0\0\0\x01\0");
+    wav.extend(channels.to_le_bytes());
+    wav.extend(rate.to_le_bytes());
+    wav.extend((rate * channels as u32 * 2).to_le_bytes());
+    wav.extend((channels * 2).to_le_bytes());
+    wav.extend(b"\x10\0data");
+    wav.extend(size.to_le_bytes());
+    for &s in samples {
+        wav.extend(((s as f64 * gain).round() as i16).to_le_bytes());
+    }
+    Some(wav)
 }
 
 fn cached(file: &Path) -> bool {

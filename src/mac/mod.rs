@@ -25,7 +25,7 @@ pub use window::{
     PostMessageW, PostQuitMessage, REOPEN, RegisterClassW, ReleaseCapture, SendMessageW,
     SetCapture, SetCursor, SetFocus, SetProcessDpiAwarenessContext,
     SetTimer, SetWindowTextW, ShowWindow, TranslateMessage, activate_running_copy,
-    choose_clip, choose_folder, hide_status_item, set_menu, show_status_item,
+    choose_clip, choose_folder, choose_voice, save_voice, hide_status_item, set_menu, show_status_item,
 };
 pub use windows_sys::Win32::{
     Foundation::*,

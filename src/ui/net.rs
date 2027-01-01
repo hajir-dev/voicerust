@@ -14,21 +14,27 @@ fn curl() -> Option<Command> {
 }
 
 pub(super) fn post(url: &str, body: &str, limit: u64) -> Option<Vec<u8>> {
+    send(url, body.as_bytes(), limit, 90)
+}
+
+pub(super) fn send(url: &str, body: &[u8], limit: u64, seconds: u64) -> Option<Vec<u8>> {
     let mut cmd = curl()?;
+    // Only a test server on this computer may go without encryption.
+    let local = cfg!(any(test, debug_assertions)) && url.starts_with("http://127.0.0.1:");
     cmd.args([
         "-q",
         "--proto",
-        "=https",
+        if local { "=http" } else { "=https" },
         "-fsS",
         "--max-time",
-        "90",
+        &seconds.to_string(),
         "--header",
         "Content-Type: application/octet-stream",
         "--data-binary",
         "@-",
         url,
     ]);
-    run(cmd, limit, Some(body))
+    run(cmd, limit, Some(body), seconds + 20)
 }
 
 pub(super) fn get(url: &str, accept: &str, limit: u64, timeout: &str) -> Option<Vec<u8>> {
@@ -44,10 +50,10 @@ pub(super) fn get(url: &str, accept: &str, limit: u64, timeout: &str) -> Option<
         accept,
     ])
     .arg(url);
-    run(cmd, limit, None)
+    run(cmd, limit, None, 110)
 }
 
-fn run(mut cmd: Command, limit: u64, body: Option<&str>) -> Option<Vec<u8>> {
+fn run(mut cmd: Command, limit: u64, body: Option<&[u8]>, seconds: u64) -> Option<Vec<u8>> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -65,7 +71,7 @@ fn run(mut cmd: Command, limit: u64, body: Option<&str>) -> Option<Vec<u8>> {
         .ok()?;
     if let Some(data) = body {
         use std::io::Write;
-        if child.stdin.take()?.write_all(data.as_bytes()).is_err() {
+        if child.stdin.take()?.write_all(data).is_err() {
             let _ = child.kill();
             let _ = child.wait();
             return None;
@@ -79,7 +85,7 @@ fn run(mut cmd: Command, limit: u64, body: Option<&str>) -> Option<Vec<u8>> {
             let _ = tx.send(bytes);
         }
     });
-    let result = rx.recv_timeout(Duration::from_secs(110)).ok();
+    let result = rx.recv_timeout(Duration::from_secs(seconds)).ok();
     if result.is_none() {
         let _ = child.kill();
     }

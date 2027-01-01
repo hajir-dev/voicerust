@@ -123,6 +123,24 @@ impl Pref {
         first_added.or_else(||self.popular_index()).unwrap_or(self.board_index)
     }
 
+    /// Adds a shared soundboard behind the others. Returns the name it got.
+    pub(super) fn add_board(&mut self, name: &str, volume: usize, clips: Vec<(PathBuf, usize)>) -> String {
+        let taken = |n: &str| (0..=self.other_boards.len()).any(|i| self.board_label(i).eq_ignore_ascii_case(n));
+        let name = (1..)
+            .map(|n| if n == 1 { name.to_owned() } else { format!("{name} {n}") })
+            .find(|n| !taken(n) && !matches!(n.to_lowercase().as_str(), "default" | "bawaan"))
+            .unwrap();
+        let (pads, pad_volumes) = clips.into_iter().map(|(p, v)| (Some(p), v)).unzip();
+        self.other_boards.push(Board {
+            name: name.clone(),
+            pads,
+            keys: vec![],
+            pad_volumes,
+            volume,
+        });
+        name
+    }
+
     // Keep the current board in the legacy fields. System shortcuts stay global.
     pub(super) fn switch_board(&mut self, target: usize) {
         let keys = (0..self.pads.len())
@@ -162,6 +180,7 @@ impl Pref {
                     && !self.keys[shortcuts::STOP..shortcuts::OWNERS].contains(&Some(*k))
                     && self.talk != Some(*k)
                     && !self.effect_keys.contains(&Some(*k))
+                    && !self.voices.iter().any(|v| v.key == Some(*k))
             });
         }
     }

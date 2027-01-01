@@ -7,6 +7,8 @@ mod settings;
 use settings::{Board, Language};
 mod canvas;
 mod library;
+mod maker;
+mod share;
 mod shortcuts;
 mod updates;
 mod net;
@@ -74,6 +76,12 @@ struct Pref {
     ambience: bool,
     /// Clips play together instead of replacing each other.
     overlap: bool,
+    #[serde(deserialize_with = "crate::voice::lenient")]
+    voices: Vec<crate::voice::Voice>,
+    /// The custom voice that sounds instead of the effect `mode`.
+    custom: Option<u32>,
+    /// The name that others see on shared items.
+    author: String,
 }
 impl Default for Pref {
     fn default() -> Self {
@@ -110,6 +118,9 @@ impl Default for Pref {
             alert: true,
             ambience: false,
             overlap: false,
+            voices: vec![],
+            custom: None,
+            author: String::new(),
         }
     }
 }
@@ -158,6 +169,7 @@ fn normalize(mut p: Pref) -> Pref {
     for k in p.keys.iter_mut().chain(&mut p.effect_keys) {
         *k = k.filter(|k| k.check().is_ok());
     }
+    p.normalize_voices();
     p.talk = p.talk.filter(|k| k.check_talk().is_ok());
     p.stars.resize(dsp::NAMES.len(), false);
     p.tone.truncate(dsp::NAMES.len());
@@ -165,6 +177,12 @@ fn normalize(mut p: Pref) -> Pref {
         p.tone.push(dsp::defaults(p.tone.len()));
     }
     p.mode = p.mode.min(dsp::NAMES.len() - 1);
+    // Its shortcut is free again, and who used it hears the natural voice.
+    p.effect_keys[dsp::RETIRED] = None;
+    p.stars[dsp::RETIRED] = false;
+    if p.mode == dsp::RETIRED {
+        p.mode = 0;
+    }
     for n in p.tone.iter_mut().flatten() {
         *n = (*n).min(100)
     }
@@ -187,6 +205,10 @@ struct App {
     confirming_delete: bool,
     board_cursor: Option<usize>,
     library: library::Library,
+    maker: maker::Maker,
+    share: share::Share,
+    /// Page of the effects, which custom voices can fill.
+    effect_page: usize,
     scroll: i32,
     grab: i32,
     wheel: i32,
@@ -235,7 +257,7 @@ const BG: u32 = 0x161215;
 
 const DEFAULT_SLOTS: usize = 10;
 // Four commands per pad must fit the low word of WM_COMMAND.
-const PAD_BASE: i32 = 1000;
+const PAD_BASE: i32 = 2000;
 const MAX_SLOTS: usize = (65536 - PAD_BASE as usize) / 4;
 /// Sets the shortcut of an effect, by position like the commands from 400.
 const EFFECT_BIND: i32 = 800;
@@ -410,6 +432,12 @@ impl App {
         self.add(16, "", 772, 155, 207, 22);
         SendMessageW(self.item(16), 0xc5, 24, 0);
         ShowWindow(self.item(16), SW_HIDE);
+        self.add(maker::FIELD, "", 322, 80, 230, 23);
+        SendMessageW(self.item(maker::FIELD), 0xc5, crate::voice::NAME_LENGTH, 0);
+        ShowWindow(self.item(maker::FIELD), SW_HIDE);
+        self.add(share::FIELD, "", 276, 226, 488, 23);
+        SendMessageW(self.item(share::FIELD), 0xc5, 24, 0);
+        ShowWindow(self.item(share::FIELD), SW_HIDE);
         self.add(15, "", 56, 125, 552, 23);
         SendMessageW(self.item(15), 0xc5, 72, 0);
         self.add(14, "", 634, 270, 275, 22);
@@ -441,7 +469,13 @@ impl App {
         }
         self.editing = None;
         ShowWindow(self.item(16), SW_HIDE);
+        ShowWindow(self.item(maker::FIELD), SW_HIDE);
+        self.maker.settle();
+        self.share_settle();
         self.tab = id;
+        if id == maker::TAB {
+            self.maker_open();
+        }
         self.confirming_delete = false;
         self.board_cursor = None;
         if id == 71 {
@@ -466,7 +500,7 @@ impl App {
         }
         self.controls
             .bypass
-            .store(!(self.p.enabled || self.holds.voice), Relaxed);
+            .store(!(self.p.enabled || self.holds.voice || self.share.trial.is_some()), Relaxed);
         let talk = self.p.talk_key().map(|_| self.talk.open);
         self.controls.muted.store(
             shortcuts::silenced(self.muted, self.holds.mute, talk),
@@ -474,7 +508,11 @@ impl App {
         );
         self.controls.bleep.store(self.holds.bleep, Relaxed);
         self.controls.ambience.store(self.p.ambience, Relaxed);
-        self.controls.effect.store(self.p.mode, Relaxed);
+        let custom = self.share.trial.as_ref().or(self.p.chosen());
+        self.controls.custom.send(custom.map(crate::rack::Patch::new));
+        self.controls
+            .effect
+            .store(custom.map_or(self.p.mode, |_| dsp::CUSTOM), Relaxed);
         self.controls.gain.store(self.p.mic, Relaxed);
         self.controls.hear.store(self.p.hear, Relaxed);
         self.controls.monitor.store(self.p.monitor_volume, Relaxed);
@@ -495,6 +533,9 @@ impl App {
             self.scroll = pos.clamp(0, travel) * self.max_scroll() / travel;
             InvalidateRect(self.hw, null(), 0);
             return;
+        }
+        if self.drag >= maker::KNOB {
+            return self.knob_drag(x);
         }
         let (left, width) = canvas::track(self.tab, self.drag);
         let value = (((x as f32 / self.scale - left as f32) / width as f32) * 100.)
@@ -529,6 +570,7 @@ impl App {
             scale: self.scale,
             hits: vec![],
             tab: self.tab,
+            hover: self.maker.hover,
         };
         c.paint(self);
         self.hits = c.hits;
@@ -606,6 +648,8 @@ impl App {
                 return self.shortcut_command(id)
             }
             335 => return self.talk_toggle(),
+            _ if share::owns(id) => return self.share_command(id),
+            _ if maker::owns(id) => return self.maker_command(id, picked),
             600..=607 if self.tab == 64 => {
                 let side = (id - 600) as usize / 4;
                 let index = self.device_page[side] * 4 + (id as usize - 600) % 4;
@@ -695,14 +739,31 @@ impl App {
                     }
                 }
             }
-            60..=66 | 71 => self.show_tab(id),
+            60..=67 | 71 => self.show_tab(id),
             332 => self.p.alert ^= true,
             333 => self.p.ambience ^= true,
             334 => self.muted ^= true,
             336 => self.p.overlap ^= true,
-            80 => self.alpha = !self.alpha,
-            81 => self.only = !self.only,
-            83 => self.p.stars[self.p.mode] ^= true,
+            80 => {
+                self.alpha = !self.alpha;
+                self.effect_page = 0;
+            }
+            81 => {
+                self.only = !self.only;
+                self.effect_page = 0;
+            }
+            82 => self.effect_page = self.effect_page.saturating_sub(1),
+            88 => {
+                let last = (dsp::NAMES.len() - 2 + self.p.voices.len()) / canvas::CARDS;
+                self.effect_page = (self.effect_page + 1).min(last);
+            }
+            83 => match self.p.custom {
+                Some(id) => {
+                    let voice = self.p.voices.iter_mut().find(|v| v.id == id);
+                    voice.unwrap().star ^= true;
+                }
+                None => self.p.stars[self.p.mode] ^= true,
+            },
             84 => {
                 if self.p.adapted.take().is_none() {
                     self.p.tone[self.p.mode] = dsp::defaults(self.p.mode);
@@ -712,6 +773,7 @@ impl App {
             85 => self.p.enabled ^= true,
             400..=499 if ((id - 400) as usize) < dsp::NAMES.len() => {
                 self.p.adapted = None;
+                self.p.custom = None;
                 self.p.mode = (id - 400) as usize;
                 msg = localized!(
                     self.p.language,
@@ -939,6 +1001,8 @@ impl App {
         self.update_poll();
         self.poll_pack();
         self.library_poll();
+        self.maker_poll();
+        self.share_poll();
         self.clips.keep(&self.p.pads);
         let wake = std::mem::take(&mut self.wake);
         // Debug builds can be tested without opening the real microphone.
@@ -1109,6 +1173,18 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
             if (0..dsp::NAMES.len() as i32).contains(&effect) {
                 SendMessageW(h, WM_COMMAND, (EFFECT_BIND + effect) as usize, 0);
             }
+            let voice = hit() - maker::PICK;
+            if (0..crate::voice::MAX_VOICES as i32).contains(&voice) {
+                SendMessageW(h, WM_COMMAND, (maker::BIND_VOICE + voice) as usize, 0);
+            }
+            if hit() >= maker::KNOB {
+                let id = hit();
+                APP.with(|a| {
+                    if let Some(s) = a.borrow_mut().as_mut() {
+                        s.knob_reset(id)
+                    }
+                });
+            }
             0
         }
         WM_LBUTTONDOWN => {
@@ -1166,8 +1242,11 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
         WM_MOUSEWHEEL => {
             APP.with(|a| {
                 if let Ok(mut b) = a.try_borrow_mut() {
-                    if let Some(s) = b.as_mut().filter(|s| s.tab == 61 && !s.updates.visible) {
+                    if let Some(s) = b.as_mut().filter(|s| !s.updates.visible) {
                         let delta = (wp >> 16) as i16 as i32;
+                        if s.tab == maker::TAB && s.knob_wheel(delta) || s.tab != 61 {
+                            return;
+                        }
                         if s.board_cursor.is_some() {
                             // Trackpads send many small steps.
                             s.wheel += delta;
@@ -1188,6 +1267,20 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
             if id != 0 {
                 SetCursor(LoadCursorW(null_mut(), IDC_HAND));
             }
+            APP.with(|a| {
+                if let Ok(mut app) = a.try_borrow_mut() {
+                    if let Some(s) = app.as_mut() {
+                        // Only the editor for voices looks different below the mouse.
+                        if s.maker.hover != id && s.drag == 0 {
+                            s.maker.hover = id;
+                            s.wheel = 0;
+                            if s.tab == maker::TAB {
+                                InvalidateRect(h, null(), 0);
+                            }
+                        }
+                    }
+                }
+            });
             if (630..=637).contains(&id) {
                 APP.with(|a| {
                     if let Ok(mut app) = a.try_borrow_mut() {
@@ -1300,10 +1393,17 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
                 return 0;
             }
             if id == 14 {
+                APP.with(|a| {
+                    if let Ok(mut b) = a.try_borrow_mut() {
+                        if let Some(s) = b.as_mut() {
+                            s.effect_page = 0;
+                        }
+                    }
+                });
                 InvalidateRect(h, null(), 0);
                 return 0;
             }
-            if id == 16 {
+            if matches!(id, 16 | maker::FIELD | share::FIELD) {
                 return 0;
             }
             let pick = pad_action(id).is_some_and(|(i, op)| {
@@ -1317,7 +1417,14 @@ unsafe extern "system" fn proc(h: HWND, m: u32, wp: usize, lp: isize) -> isize {
                     })
                 })
             });
-            let file = if id == 132 {
+            let file = if id == maker::IMPORT {
+                let Some(f) = maker::open_dialog(h) else { return 0 };
+                Some(f)
+            } else if id == maker::EXPORT {
+                let name = APP.with(|a| a.borrow().as_ref().unwrap().voice_file_name());
+                let Some(f) = maker::save_dialog(h, &name) else { return 0 };
+                Some(f)
+            } else if id == 132 {
                 let Some(f) = library::folder_picker(
                     h,
                     APP.with(|a| a.borrow().as_ref().unwrap().p.language),
@@ -1430,6 +1537,12 @@ pub unsafe fn run() {
             SendMessageW(hw, WM_COMMAND, 701, 0);
             continue;
         }
+        if msg.message == WM_KEYDOWN && msg.wParam == 27
+            && APP.with(|a| a.borrow().as_ref().is_some_and(|s| s.share.dialog.is_some()))
+        {
+            SendMessageW(hw, WM_COMMAND, share::CLOSE as usize, 0);
+            continue;
+        }
         // While a shortcut is being recorded, no key may reach the dialog handling.
         if matches!(msg.message, WM_KEYDOWN | WM_SYSKEYDOWN)
             && APP.with(|a| {
@@ -1479,6 +1592,14 @@ pub unsafe fn run() {
             SendMessageW(hw, WM_COMMAND, if msg.wParam == 13 { 624 } else { 625 }, 0);
             continue;
         }
+        if msg.message == WM_KEYDOWN
+            && msg.hwnd == GetDlgItem(hw, maker::FIELD)
+            && matches!(msg.wParam, 13 | 27)
+        {
+            let id = if msg.wParam == 13 { maker::RENAME_OK } else { maker::CANCEL };
+            SendMessageW(hw, WM_COMMAND, id as usize, 0);
+            continue;
+        }
         if IsDialogMessageW(hw, &msg) == 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -1515,6 +1636,18 @@ fn effect_keys_are_saved_by_position() {
     saved["effect_keys"] = serde_json::json!([{ "mods": 0, "vk": 0x76 }]);
     let p = normalize(serde_json::from_value(saved).unwrap());
     assert_eq!((p.effect_keys[0], p.effect_keys.len()), (key(0x76), dsp::NAMES.len()));
+}
+#[test]
+fn a_retired_effect_becomes_natural() {
+    let mut p = Pref::default();
+    p.mode = dsp::RETIRED;
+    p.stars.resize(dsp::NAMES.len(), true);
+    p.effect_keys[dsp::RETIRED] = Some(crate::hotkey::Key { mods: 0, vk: 0x75 });
+    p.effect_keys[dsp::CLEAN] = Some(crate::hotkey::Key { mods: 0, vk: 0x76 });
+    let p = normalize(serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap());
+    assert_eq!((p.mode, p.effect_keys[dsp::RETIRED]), (0, None));
+    assert!(!p.stars[dsp::RETIRED] && p.stars[dsp::CLEAN]);
+    assert_eq!(p.effect_keys[dsp::CLEAN].unwrap().vk, 0x76, "other effects keep their place");
 }
 #[test]
 fn migration_v03() {
@@ -1653,7 +1786,7 @@ fn studio_hit_targets_follow_dpi_and_filters() {
                 (982, 209, 113),
                 (790, 623, 114),
                 (964, 623, 114),
-                (850, 20, 64),
+                (918, 20, 64),
                 (620, 280, 86),
                 (952, 280, 80),
                 (998, 280, 81),
@@ -1669,7 +1802,7 @@ fn studio_hit_targets_follow_dpi_and_filters() {
                     .iter()
                     .filter(|(_, id)| (400..500).contains(id))
                     .count(),
-                dsp::NAMES.len()
+                dsp::NAMES.len() - 1
             );
             app.only = true;
             app.paint(dc);

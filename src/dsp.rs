@@ -3,6 +3,11 @@ use crate::vocoder::{Reverb, Vocoder};
 use std::f32::consts::TAU;
 pub const DISTORTION: usize = 6;
 pub const CLEAN: usize = 14;
+/// Stands for the chosen custom voice, which has its own player.
+pub const CUSTOM: usize = NAMES.len();
+/// An effect that is no longer offered. Its place stays, because settings and the
+/// pictures of custom voices count by position.
+pub const RETIRED: usize = 12;
 // Settings store effects by position, so new ones go at the end.
 pub const NAMES: [&str; 15] = [
     "Natural",
@@ -17,7 +22,7 @@ pub const NAMES: [&str; 15] = [
     "Underwater",
     "Cave",
     "Alien",
-    "Whisper",
+    "",
     "Cyborg",
     "Clean",
 ];
@@ -183,10 +188,6 @@ impl Fx {
                 self.phase = (self.phase + 180. / self.rate).fract();
                 y * (0.28 + 0.77 * (self.phase * TAU).sin()) * 1.05
             }
-            12 => {
-                let hiss = self.hiss();
-                (self.vocoder.tick(x, hiss) * 0.85).tanh()
-            }
             13 => {
                 self.phase = (self.phase + 105. / self.rate).fract();
                 // A little noise keeps consonants readable.
@@ -283,7 +284,7 @@ mod tests {
     #[test]
     fn switching_leaves_no_old_sound() {
         let mut f = Fx::new(48000);
-        for id in [10, 12, 9] {
+        for id in [10, 13, 9] {
             for i in 0..9600 {
                 f.tick((i as f32 * 0.05).sin(), id);
             }

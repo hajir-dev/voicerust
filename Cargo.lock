@@ -1719,6 +1719,7 @@ dependencies = [
  "block2",
  "cpal",
  "ed25519-dalek",
+ "getrandom 0.4.4",
  "hex",
  "nnnoiseless",
  "objc2",

@@ -36,6 +36,9 @@ pub(super) const TALK: usize = 0xbffe;
 /// position in `effect_keys`.
 pub(super) const EFFECT: usize = 0xb000;
 const EFFECT_END: usize = EFFECT + dsp::NAMES.len();
+/// The first of one shortcut per custom voice, which keeps it in `Voice::key`.
+pub(super) const VOICES: usize = 0xb100;
+const VOICES_END: usize = VOICES + crate::voice::MAX_VOICES;
 /// Keeps the end of the last word after the key is released.
 const TAIL: Duration = Duration::from_millis(150);
 #[derive(Default)]
@@ -119,16 +122,19 @@ impl Pref {
     fn key_mut(&mut self, owner: usize) -> &mut Option<Key> {
         match owner {
             EFFECT..EFFECT_END => &mut self.effect_keys[owner - EFFECT],
+            VOICES..VOICES_END => &mut self.voices[owner - VOICES].key,
             _ => &mut self.keys[owner],
         }
     }
     /// Every shortcut that is registered with the system, with its owner.
     fn owned(&self) -> impl Iterator<Item = (usize, Key)> + '_ {
         let effects = self.effect_keys.iter().enumerate();
+        let voices = self.voices.iter().enumerate();
         self.keys
             .iter()
             .enumerate()
             .chain(effects.map(|(i, k)| (EFFECT + i, k)))
+            .chain(voices.map(|(i, v)| (VOICES + i, &v.key)))
             .filter_map(|(owner, k)| Some((owner, (*k)?)))
     }
     /// Takes the key away from every other shortcut. Returns the previous owner.
@@ -145,6 +151,12 @@ impl Pref {
     }
 }
 impl App {
+    fn owner_name(&self, owner: usize) -> String {
+        match owner {
+            VOICES..VOICES_END => self.p.voices[owner - VOICES].name.clone(),
+            _ => owner_name(self.p.language, owner),
+        }
+    }
     // RegisterHotKey only reports presses. Poll just the active chords until release.
     pub(super) unsafe fn release_keys(&mut self) {
         let down = |vk| GetAsyncKeyState(vk as i32) < 0;
@@ -294,7 +306,7 @@ impl App {
         for i in 0..self.registered_keys {
             UnregisterHotKey(self.hw, i as i32 + 1);
         }
-        for i in EFFECT..EFFECT_END {
+        for i in (EFFECT..EFFECT_END).chain(VOICES..VOICES_END) {
             UnregisterHotKey(self.hw, i as i32 + 1);
         }
         self.registered_keys = self.p.keys.len();
@@ -364,8 +376,12 @@ impl App {
             EFFECT_BIND.. if id < EFFECT_BIND + dsp::NAMES.len() as i32 => {
                 EFFECT + (id - EFFECT_BIND) as usize
             }
+            maker::BIND_VOICE.. if id < PAD_BASE => VOICES + (id - maker::BIND_VOICE) as usize,
             _ => pad_owner(pad_action(id).unwrap().0),
         };
+        if owner >= VOICES && owner != TALK && owner - VOICES >= self.p.voices.len() {
+            return Ok(());
+        }
         self.capture = Some(owner);
         // Release our own keys, otherwise Windows would not deliver them here.
         self.shortcuts_apply();
@@ -376,7 +392,7 @@ impl App {
                 self.p.language,
                 "{}   •   Press a key combination. Esc cancels, Delete clears.",
                 "{}   •   Tekan kombinasi tombol. Esc batal, Delete hapus.",
-                owner_name(self.p.language, owner)
+                self.owner_name(owner)
             ),
         );
         Ok(())
@@ -418,7 +434,7 @@ impl App {
                 self.p.language,
                 "Removed shortcut for {}",
                 "Tombol pintas {} dihapus",
-                owner_name(self.p.language, owner)
+                self.owner_name(owner)
             )
         } else {
             let key = match (Key { mods, vk }).check() {
@@ -433,13 +449,18 @@ impl App {
                 self.try_again("Tombol itu dipakai untuk bicara");
                 return true;
             }
-            let before = (self.p.keys.clone(), self.p.effect_keys.clone());
+            let voices = |p: &Pref| p.voices.iter().map(|v| v.key).collect::<Vec<_>>();
+            let before = (self.p.keys.clone(), self.p.effect_keys.clone(), voices(&self.p));
             let moved = self.p.assign(owner, key);
             let enabled = std::mem::replace(&mut self.p.shortcuts, true);
             self.capture = None;
             self.shortcuts_apply();
             if self.taken.contains(&owner) {
-                (self.p.keys, self.p.effect_keys) = before;
+                let keys;
+                (self.p.keys, self.p.effect_keys, keys) = before;
+                for (v, key) in self.p.voices.iter_mut().zip(keys) {
+                    v.key = key;
+                }
                 self.p.shortcuts = enabled;
                 self.capture = Some(owner);
                 self.shortcuts_apply();
@@ -451,13 +472,13 @@ impl App {
                     self.p.language,
                     "{}   •   {}   •   moved from {}",
                     "{}   •   {}   •   dipindah dari {}",
-                    owner_name(self.p.language, owner),
+                    self.owner_name(owner),
                     key.name(),
-                    owner_name(self.p.language, i)
+                    self.owner_name(i)
                 ),
                 None => format!(
                     "{}   •   {}",
-                    owner_name(self.p.language, owner),
+                    self.owner_name(owner),
                     key.name()
                 ),
             }
@@ -504,6 +525,11 @@ impl App {
                 self.p.enabled = true;
                 400 + (owner - EFFECT) as i32
             }
+            VOICES..VOICES_END if owner - VOICES < self.p.voices.len() => {
+                self.p.enabled = true;
+                maker::PICK + (owner - VOICES) as i32
+            }
+            EFFECT_END.. => return,
             _ => match owner_slot(owner) {
                 Some(i) if i < self.p.pads.len() => pad_id(i, PLAY),
                 _ => return,
@@ -512,7 +538,7 @@ impl App {
         if let Err(e) = self.command(command, None) {
             self.label(100, &self.p.language.error(&e.to_string()));
         } else if self.p.alert
-            && ((STOP + 1..OWNERS).contains(&owner) || (EFFECT..EFFECT_END).contains(&owner))
+            && ((STOP + 1..OWNERS).contains(&owner) || (EFFECT..VOICES_END).contains(&owner))
         {
             MessageBeep(MB_OK);
         }
@@ -547,10 +573,16 @@ mod tests {
         assert_eq!(p.assign(0, key(0x71)), Some(EFFECT + dsp::CLEAN));
         assert_eq!(p.owned().collect::<Vec<_>>(), [(0, key(0x71))]);
         assert_eq!((p.free(key(0x71)), p.free(key(0x71))), (Some(0), None));
+        p.voices = [1, 2].map(|id| crate::voice::Voice::new("A".into(), id)).into();
+        assert_eq!(p.assign(EFFECT, key(0x72)), None);
+        assert_eq!(p.assign(VOICES + 1, key(0x72)), Some(EFFECT));
+        assert_eq!(p.owned().collect::<Vec<_>>(), [(VOICES + 1, key(0x72))]);
+        assert_eq!(p.voices[1].key, Some(key(0x72)));
     }
     #[test]
     fn shortcut_ids_never_overlap() {
-        assert!(pad_owner(MAX_SLOTS) < EFFECT && EFFECT_END <= TALK && TALK < 0xbfff);
+        assert!(pad_owner(MAX_SLOTS) < EFFECT && EFFECT_END <= VOICES);
+        assert!(VOICES_END <= TALK && TALK < 0xbfff);
         let names: Vec<_> = (EFFECT..EFFECT_END)
             .map(|i| owner_name(Language::English, i))
             .collect();

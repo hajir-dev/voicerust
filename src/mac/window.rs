@@ -792,6 +792,22 @@ pub unsafe fn choose_clip() -> Option<PathBuf> {
         p.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&kinds)));
     })
 }
+#[allow(deprecated)]
+pub unsafe fn choose_voice(kind: &str) -> Option<PathBuf> {
+    choose(|p| {
+        let kinds = [NSString::from_str(kind)];
+        p.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&kinds)));
+    })
+}
+pub unsafe fn save_voice(name: &str) -> Option<PathBuf> {
+    let panel = NSSavePanel::savePanel(main_thread());
+    panel.setNameFieldStringValue(&NSString::from_str(name));
+    let chosen = panel.runModal() == NSModalResponseOK;
+    if let Some(w) = window() {
+        w.makeKeyAndOrderFront(None);
+    }
+    panel.URL().filter(|_| chosen)?.to_file_path()
+}
 pub unsafe fn choose_folder(message: &str) -> Option<PathBuf> {
     choose(|p| {
         p.setCanChooseFiles(false);
