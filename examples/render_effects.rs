@@ -13,9 +13,17 @@ mod clean;
 #[allow(dead_code)]
 #[path = "../src/filter.rs"]
 mod filter;
-#[allow(dead_code)]
-#[path = "../src/hotkey.rs"]
-mod hotkey;
+/// Voices can store a shortcut, which has no meaning here. The real one needs the
+/// keyboard of the system.
+mod hotkey {
+    #[derive(Clone, Copy, Debug, serde::Deserialize, PartialEq, serde::Serialize)]
+    pub struct Key;
+    impl Key {
+        pub fn check(self) -> Result<Self, &'static str> {
+            Ok(self)
+        }
+    }
+}
 #[allow(dead_code)]
 #[path = "../src/rack/mod.rs"]
 mod rack;
