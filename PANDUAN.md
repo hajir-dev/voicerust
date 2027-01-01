@@ -27,7 +27,7 @@ Klip berasal dari pihak ketiga. Periksa hak penggunaan sebelum menyiarkan atau m
 4. VoiceRust memeriksa ukuran dan SHA-256 berkas terhadap metadata bertanda tangan digital. Di Windows, klik **Pasang pembaruan**, lalu konfirmasi di pemasang. Audio akan berhenti saat aplikasi ditutup. Buka VoiceRust kembali setelah instalasi. Di Mac, klik **Buka DMG**, keluar dari VoiceRust, lalu seret aplikasi ke Applications dan ganti versi lama.
 5. Setelah selesai, berkas pemasang dapat dihapus dari folder `updates` di sebelah `settings.json`. Lokasi berkas pengaturan ada di [Kebijakan Privasi](PRIVACY.md).
 
-Pengguna v0.24.0 dan versi sebelumnya perlu memasang versi baru sekali dari [GitHub Releases](https://github.com/hajir-dev/voicerust/releases/latest) dengan akun yang memiliki akses repo privat. Mulai v0.24.1, pembaruan tidak memerlukan akun GitHub.
+Pengguna v0.24.0 dan versi sebelumnya perlu memasang versi baru sekali dari [GitHub Releases](https://github.com/hajir-dev/voicerust/releases/latest). Mulai v0.24.1, pembaruan diunduh langsung di aplikasi. Keduanya tidak memerlukan akun GitHub.
 
 ## Pasang
 

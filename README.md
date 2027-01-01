@@ -8,7 +8,7 @@ Sebelum memasang, baca [Kebijakan Privasi / Privacy Policy](PRIVACY.md) dan [Ket
 
 **Dengan kabel virtual, mikrofon bisa menyala otomatis saat aplikasi dibuka dan tetap aktif setelah jendela ditutup.** Matikan **Mic Input** atau keluar dari aplikasi untuk menghentikannya.
 
-[Unduh versi terbaru dari GitHub Releases](https://github.com/hajir-dev/voicerust/releases/latest) (memerlukan akses repo privat)
+[Unduh versi terbaru dari GitHub Releases](https://github.com/hajir-dev/voicerust/releases/latest) (gratis, tanpa akun GitHub)
 
 ## Pembaruan
 
