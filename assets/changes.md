@@ -1,15 +1,17 @@
-- The microphone turns on again by itself when a disconnected device returns.
-- Push to talk opens the microphone only while you hold a key. Set it in Settings → Keybinds.
-- Right-click a voice effect to give it a shortcut.
-- Overlap clips plays several clips together. A limiter keeps loud moments clean.
-- Clips of the current profile are kept in memory, so a slow disk no longer interrupts them.
-- Privacy Policy and Terms of Service are now at the bottom of Settings → General. The Privacy Policy covers push to talk and reconnecting.
+- Voice Forge lets you build your own voices. Simple mode has ten sliders and ten starting points.
+- Advanced mode chains up to 15 of 20 effects, from pitch and formant to vocoder and reverb, with every control.
+- Save voices as files, give them pictures and shortcuts, and find them next to the built-in effects.
+- Share voices and soundboard profiles with everyone, without an account. Soundboards appear after a review.
+- The Library finds voices and soundboards of other users. Try a voice live before you add it.
+- Settings is now the gear at the top right. The Whisper effect was removed.
+- The Privacy Policy and Terms of Service now cover sharing. Please read them before you share.
 
 ## Indonesia
 
-- Mikrofon menyala lagi sendiri saat perangkat yang terputus tersambung lagi.
-- Tahan untuk bicara membuka mikrofon hanya selama tombol ditahan. Atur di Pengaturan → Pintasan.
-- Klik kanan efek suara untuk memberinya pintasan.
-- Tumpuk klip memutar beberapa klip bersamaan. Pembatas menjaga suara keras tetap bersih.
-- Klip di profil aktif disimpan di memori, sehingga disk yang lambat tidak lagi memutusnya.
-- Kebijakan Privasi dan Ketentuan Layanan kini ada di bagian bawah Pengaturan → Umum. Kebijakan Privasi mencakup tombol bicara dan penyambungan ulang.
+- Voice Forge membuat suara Anda sendiri. Mode Simpel punya sepuluh slider dan sepuluh titik awal.
+- Mode Lanjutan merangkai hingga 15 dari 20 efek, dari nada dan forman sampai vocoder dan gema, dengan semua kontrolnya.
+- Simpan suara sebagai berkas, beri gambar dan pintasan, lalu temukan di samping efek bawaan.
+- Bagikan suara dan profil soundboard ke semua orang tanpa akun. Soundboard tampil setelah ditinjau.
+- Pustaka menemukan suara dan soundboard pengguna lain. Coba suara langsung sebelum menambahkannya.
+- Pengaturan kini berupa ikon gerigi di kanan atas. Efek Whisper dihapus.
+- Kebijakan Privasi dan Ketentuan Layanan kini mencakup fitur berbagi. Baca sebelum berbagi.
